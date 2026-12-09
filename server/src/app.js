@@ -97,11 +97,19 @@ export function createApp(config) {
       return res.status(409).json({ detail: "กำลังจัดตารางอยู่ กรุณารอสักครู่" });
     }
 
-    const rawLimit = Number(req.body?.time_limit_sec);
-    const timeLimit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : config.solverTimeLimitSec;
+    const rawLimit = req.body?.time_limit_sec;
+    const parsedLimit = rawLimit == null ? NaN : Number(rawLimit);
+    const timeLimit = Number.isFinite(parsedLimit)
+      ? Math.min(300, Math.max(10, parsedLimit))
+      : config.solverTimeLimitSec;
 
     const resultPath = path.join(jobDir, "result.json");
     if (fs.existsSync(resultPath)) fs.unlinkSync(resultPath);
+    for (const entry of fs.readdirSync(jobDir)) {
+      if (entry.startsWith("pdf-") && entry.endsWith(".pdf")) {
+        fs.unlinkSync(path.join(jobDir, entry));
+      }
+    }
 
     const progressPath = path.join(jobDir, "progress.json");
     writeJsonAtomic(progressPath, { status: "queued", stage: "heuristic", stages: [] });
@@ -115,7 +123,7 @@ export function createApp(config) {
           ["solve", "--job", jobDir, "--time-limit", String(timeLimit), "--workers", "0", "--seed", "1"],
           engineOpts((timeLimit + 30) * 1000),
         );
-        if (out.code !== 0 || !fs.existsSync(resultPath)) {
+        if ((out.code !== 0 || !fs.existsSync(resultPath)) && fs.existsSync(jobDir)) {
           const errObj = {
             status: "error",
             stage: "done",
@@ -126,9 +134,11 @@ export function createApp(config) {
           writeJsonAtomic(resultPath, errObj);
         }
       } catch (err) {
-        const errObj = { status: "error", stage: "done", stages: [], detail: err.message };
-        writeJsonAtomic(progressPath, errObj);
-        writeJsonAtomic(resultPath, errObj);
+        if (fs.existsSync(jobDir)) {
+          const errObj = { status: "error", stage: "done", stages: [], detail: err.message };
+          writeJsonAtomic(progressPath, errObj);
+          writeJsonAtomic(resultPath, errObj);
+        }
       } finally {
         runningJobs.delete(id);
       }

@@ -57,6 +57,10 @@ def main() -> int:
 
     if args.cmd == "solve":
         job = Path(args.job)
+        (job / "solve_args.json").write_text(
+            json.dumps({"time_limit": args.time_limit, "workers": args.workers, "seed": args.seed}),
+            encoding="utf-8",
+        )
         stages = [{"stage": "heuristic", "seconds": 0.01, "hard_violations": 0, "soft_score": 10.0}]
         (job / "progress.json").write_text(
             json.dumps({"status": "running", "stage": "cpsat", "stages": stages}, ensure_ascii=False),
@@ -68,10 +72,6 @@ def main() -> int:
             {"stage": "cpsat", "seconds": 0.1, "hard_violations": 0, "soft_score": 5.0},
             {"stage": "ga", "seconds": 0.05, "hard_violations": 0, "soft_score": 2.0},
         ]
-        (job / "progress.json").write_text(
-            json.dumps({"status": "optimal", "stage": "done", "stages": stages}, ensure_ascii=False),
-            encoding="utf-8",
-        )
         result = {
             "status": "optimal",
             "stages": stages,
@@ -88,10 +88,14 @@ def main() -> int:
             "dashboard": {"cards": {"groups": 1, "teachers": 1, "rooms": 1, "courses": 1, "total_hours": 2, "clashes": 0}},
         }
         (job / "result.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        (job / "progress.json").write_text(
+            json.dumps({"status": "optimal", "stage": "done", "stages": stages}, ensure_ascii=False),
+            encoding="utf-8",
+        )
         return 0
 
     if args.cmd == "pdf":
-        Path(args.out).write_bytes(b"%PDF-1.4\n%fake\n")
+        Path(args.out).write_bytes(f"%PDF-1.4\n%{time.time_ns()}\n".encode("ascii"))
         return 0
 
     if args.cmd == "template":

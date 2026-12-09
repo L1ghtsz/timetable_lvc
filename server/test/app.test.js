@@ -161,6 +161,60 @@ describe("Express timetable server (fake engine)", () => {
     assert.equal(pdf.body.subarray(0, 4).toString("utf8"), "%PDF");
   });
 
+  it("re-solve clears cached pdf", async () => {
+    const up = await request(ctx.app)
+      .post("/api/upload")
+      .attach("file", Buffer.from("PK\x03\x04dummy"), "school.zip");
+    const jobId = up.body.job_id;
+
+    const waitOptimal = async () => {
+      for (let i = 0; i < 40; i++) {
+        const r = await request(ctx.app).get(`/api/result/${jobId}`);
+        if (r.body.status === "optimal") return;
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      assert.fail("solve did not finish in time");
+    };
+
+    await request(ctx.app).post(`/api/solve/${jobId}`).send({});
+    await waitOptimal();
+    const pdf1 = await request(ctx.app).get(`/api/export/${jobId}.pdf?view=group`);
+    const pdf2 = await request(ctx.app).get(`/api/export/${jobId}.pdf?view=group`);
+    assert.deepEqual(pdf2.body, pdf1.body);
+
+    await request(ctx.app).post(`/api/solve/${jobId}`).send({});
+    await waitOptimal();
+    const pdf3 = await request(ctx.app).get(`/api/export/${jobId}.pdf?view=group`);
+    assert.notDeepEqual(pdf3.body, pdf1.body);
+  });
+
+  it("solve clamps time limit", async () => {
+    const waitOptimal = async (jobId) => {
+      for (let i = 0; i < 40; i++) {
+        const r = await request(ctx.app).get(`/api/result/${jobId}`);
+        if (r.body.status === "optimal") return;
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      assert.fail("solve did not finish in time");
+    };
+
+    const up1 = await request(ctx.app)
+      .post("/api/upload")
+      .attach("file", Buffer.from("PK\x03\x04dummy"), "school.zip");
+    await request(ctx.app).post(`/api/solve/${up1.body.job_id}`).send({ time_limit_sec: 1e9 });
+    await waitOptimal(up1.body.job_id);
+    const high = JSON.parse(fs.readFileSync(path.join(ctx.jobsDir, up1.body.job_id, "solve_args.json"), "utf8"));
+    assert.equal(high.time_limit, 300);
+
+    const up2 = await request(ctx.app)
+      .post("/api/upload")
+      .attach("file", Buffer.from("PK\x03\x04dummy"), "school.zip");
+    await request(ctx.app).post(`/api/solve/${up2.body.job_id}`).send({ time_limit_sec: 1 });
+    await waitOptimal(up2.body.job_id);
+    const low = JSON.parse(fs.readFileSync(path.join(ctx.jobsDir, up2.body.job_id, "solve_args.json"), "utf8"));
+    assert.equal(low.time_limit, 10);
+  });
+
   it("spa fallback serves index.html", async () => {
     const res = await request(ctx.app).get("/jobs/some-id/dashboard");
     assert.equal(res.status, 200);
