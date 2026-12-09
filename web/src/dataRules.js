@@ -48,7 +48,7 @@ export function validateRow(row, tableSchema, existingRows = [], editIndex = -1)
 
   for (const col of columns) {
     const val = String(row?.[col.name] ?? '').trim();
-    const isSelect = Boolean(refForColumn(tableSchema, col.name)) || col.type === 'enum';
+    const isSelect = Boolean(refForColumn(tableSchema, col.name));
     if (col.required && !val) {
       fieldErrors[col.name] = isSelect
         ? `กรุณาเลือก "${col.name}"`
@@ -58,21 +58,23 @@ export function validateRow(row, tableSchema, existingRows = [], editIndex = -1)
     if (!val) continue;
     if (col.type === 'int' && !/^\d+$/.test(val)) {
       fieldErrors[col.name] = `กรุณากรอก "${col.name}" เป็นตัวเลขจำนวนเต็ม`;
-    } else if (col.type === 'enum' && Array.isArray(col.options) && col.options.length && !col.options.includes(val)) {
-      fieldErrors[col.name] = `กรุณาเลือก "${col.name}" จากรายการที่กำหนด`;
     }
   }
 
   const keyCols = tableSchema?.key || [];
   if (keyCols.length) {
+    const requiredSet = new Set(columns.filter((c) => c.required).map((c) => c.name));
     const parts = keyCols.map((k) => String(row?.[k] ?? '').trim());
-    if (parts.every((p) => p !== '')) {
+    const hasRequiredKeys =
+      parts.some((p) => p !== '') &&
+      keyCols.every((k, i) => parts[i] !== '' || !requiredSet.has(k));
+    if (hasRequiredKeys) {
       const dupIdx = existingRows.findIndex((r, idx) => {
         if (idx === editIndex) return false;
         return keyCols.every((k, i) => String(r?.[k] ?? '').trim() === parts[i]);
       });
       if (dupIdx !== -1) {
-        const msg = `ข้อมูล "${parts.join(' / ')}" ซ้ำกับแถวที่ ${dupIdx + 2} กรุณาเปลี่ยนไม่ให้ซ้ำ`;
+        const msg = `ข้อมูล "${parts.filter(Boolean).join(' / ')}" ซ้ำกับแถวที่ ${dupIdx + 2} กรุณาเปลี่ยนไม่ให้ซ้ำ`;
         const firstKey = keyCols[0];
         if (!fieldErrors[firstKey]) fieldErrors[firstKey] = msg;
       }
@@ -122,10 +124,12 @@ export function findReferences(targetTable, targetRow, schema = {}, allTables = 
 export function refOptions(ref, allTables = {}, schema = {}) {
   const targetRows = allTables?.[ref.table] || [];
   const targetCols = schema?.[ref.table]?.columns || [];
-  const nameCol =
-    targetCols.find((c) => c.name !== ref.to && /(ชื่อ|รายวิชา|สาขา)/.test(c.name))?.name ||
-    targetCols.find((c) => c.name !== ref.to && c.type === 'text')?.name ||
-    '';
+  // Non-unique targets (e.g. study_plans.แผ่นงานแผนการเรียน) group many rows, so don't append one row's extra column.
+  const nameCol = ref.unique === false
+    ? ''
+    : targetCols.find((c) => c.name !== ref.to && /(ชื่อ|รายวิชา|สาขา)/.test(c.name))?.name ||
+      targetCols.find((c) => c.name !== ref.to && c.type === 'text')?.name ||
+      '';
 
   const seen = new Set();
   const options = [];

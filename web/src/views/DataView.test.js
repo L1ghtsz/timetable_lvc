@@ -4,7 +4,7 @@ import { createMemoryHistory } from 'vue-router';
 import DataView from './DataView.vue';
 import { createAppRouter } from '../router.js';
 import { forgetLastJob } from '../api.js';
-import { validateRow, findReferences } from '../dataRules.js';
+import { validateRow, findReferences, refOptions } from '../dataRules.js';
 import mockData from '../mock/data.json';
 
 function memoryStorage() {
@@ -73,6 +73,34 @@ describe('dataRules', () => {
     // Editing the same row with its own key is allowed
     const selfEdit = validateRow(rows[0], schema, rows, 0);
     expect(selfEdit.ok).toBe(true);
+
+    // Custom enum values are allowed (engine treats enum options as suggestions)
+    const customEnum = validateRow({ 'รหัสห้อง': 'R888', 'ชื่อห้องหรือพื้นที่': 'ห้องใหม่', 'ประเภทห้อง': 'ห้องเชื่อมพิเศษ', 'ความจุ (คน)': '25' }, schema, rows, -1);
+    expect(customEnum.ok).toBe(true);
+
+    // Composite key with optional blank column still catches duplicates (e.g. teacher_courses.แผนที่สอนได้)
+    const tcSchema = {
+      columns: [
+        { name: 'รหัสครู', required: true, type: 'text' },
+        { name: 'คีย์รายวิชา', required: true, type: 'text' },
+        { name: 'แผนที่สอนได้', required: false, type: 'text' },
+      ],
+      key: ['รหัสครู', 'คีย์รายวิชา', 'แผนที่สอนได้'],
+      refs: [],
+    };
+    const tcRows = [{ 'รหัสครู': 'T001', 'คีย์รายวิชา': '20000-1101', 'แผนที่สอนได้': '' }];
+    const tcDup = validateRow({ 'รหัสครู': 'T001', 'คีย์รายวิชา': '20000-1101', 'แผนที่สอนได้': '' }, tcSchema, tcRows, -1);
+    expect(tcDup.ok).toBe(false);
+    expect(tcDup.fieldErrors['รหัสครู']).toContain('ซ้ำกับแถวที่ 2');
+  });
+
+  it('omits extra row column from dropdown labels when ref target is non-unique', () => {
+    const nonUnique = refOptions(
+      { column: 'แผ่นงานแผนการเรียน', table: 'study_plans', to: 'แผ่นงานแผนการเรียน', unique: false },
+      mockData.tables,
+      mockData.schema,
+    );
+    expect(nonUnique.options[0]).toEqual({ value: 'แผน_ชย_1', label: 'แผน_ชย_1' });
   });
 
   it('finds referencing rows in other tables via schema refs and allows deleting non-unique copies until the last one', () => {
@@ -376,16 +404,16 @@ describe('DataView', () => {
     await flushPromises();
 
     const dlg = w.get('[data-testid="row-dialog"]');
-    const inputs = dlg.findAll('input');
-    await inputs[0].setValue('R999');
-    await inputs[1].setValue('ห้องใหม่หน้าสอง');
-    await inputs[2].setValue('35');
-    await dlg.get('select').setValue('ห้องเรียนทฤษฎี');
+    await dlg.get('#field-รหัสห้อง').setValue('R999');
+    await dlg.get('#field-ชื่อห้องหรือพื้นที่').setValue('ห้องใหม่หน้าสอง');
+    await dlg.get('#field-ประเภทห้อง').setValue('ประเภทกำหนดเอง');
+    await dlg.get('#field-ความจุ\\ \\(คน\\)').setValue('35');
     await dlg.get('form').trigger('submit');
     await flushPromises();
 
     expect(w.get('[data-testid="table-pagination"]').text()).toContain('หน้า 2 จาก 2');
     expect(w.find('[data-testid="data-row-22"]').text()).toContain('R999');
+    expect(w.find('[data-testid="data-row-22"]').text()).toContain('ประเภทกำหนดเอง');
     w.unmount();
   });
 
@@ -453,6 +481,29 @@ describe('DataView', () => {
     await w.get('[data-testid="tab-rooms"]').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.query.table).toBe('rooms');
+    w.unmount();
+  });
+
+  it('keeps target page when deep-linking via URL query to a row on page 2+', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const bigData = structuredClone(mockData);
+    bigData.tables.rooms = Array.from({ length: 25 }, (_, i) => ({
+      'รหัสห้อง': `R${100 + i}`,
+      'ชื่อห้องหรือพื้นที่': `ห้องตัวอย่าง ${i + 1}`,
+      'ประเภทห้อง': 'ห้องเรียนทฤษฎี',
+      'ความจุ (คน)': '40',
+    }));
+    vi.stubGlobal('fetch', makeDataFetch(bigData));
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data?table=teachers');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    await router.push('/jobs/job-1/data?table=rooms&row=25');
+    await flushPromises();
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('หน้า 2 จาก 2');
+    expect(w.get('[data-testid="data-row-25"]').classes().join(' ')).toContain('ring-warning');
     w.unmount();
   });
 });

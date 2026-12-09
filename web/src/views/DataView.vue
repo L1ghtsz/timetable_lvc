@@ -147,16 +147,17 @@ const pageRangeText = computed(() => {
 
 const focusRow = computed(() => Number(route.query.row) || 0);
 
-watch([activeTab, search, categoryFilter, onlyProblems], () => {
+watch([search, categoryFilter, onlyProblems], () => {
   page.value = 1;
 });
 watch(totalPages, (tp) => {
   if (page.value > tp) page.value = tp;
 });
 watch(() => [route.query.table, route.query.row], ([tab, row]) => {
-  if (validTab(tab) && tab !== activeTab.value) selectTab(String(tab), false);
   const rowNumber = Number(row);
-  if (rowNumber >= 2) page.value = Math.floor((rowNumber - 2) / PAGE_SIZE) + 1;
+  const targetPage = rowNumber >= 2 ? Math.floor((rowNumber - 2) / PAGE_SIZE) + 1 : 1;
+  if (validTab(tab) && tab !== activeTab.value) selectTab(String(tab), false, targetPage);
+  else if (rowNumber >= 2) page.value = targetPage;
 });
 
 const canSolve = computed(() => !!activeId.value && validation.value !== null && validation.value.ok !== false && !saving.value && !solving.value && !loading.value);
@@ -186,6 +187,9 @@ async function load(targetId) {
     tables.value = data.tables || {};
     validation.value = data.validation || { ok: true, errors: [], warnings: [] };
     hadResult.value = Boolean(data.has_result);
+    if (focusRow.value >= 2) {
+      page.value = Math.min(totalPages.value, Math.floor((focusRow.value - 2) / PAGE_SIZE) + 1);
+    }
     setLastJob(activeId.value);
   } catch (err) {
     if (seq !== loadSeq) return;
@@ -201,13 +205,13 @@ async function load(targetId) {
   }
 }
 
-function selectTab(tab, updateRoute = true) {
+function selectTab(tab, updateRoute = true, targetPage = 1) {
   if (!validTab(tab)) return;
   activeTab.value = tab;
   search.value = '';
   categoryFilter.value = '';
   onlyProblems.value = false;
-  page.value = 1;
+  page.value = targetPage;
   if (updateRoute && route.query.table !== tab) {
     const query = { ...route.query };
     delete query.row;

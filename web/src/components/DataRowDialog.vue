@@ -151,20 +151,24 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
             </p>
           </template>
 
-          <select
-            v-else-if="col.type === 'enum'"
-            :id="`field-${col.name}`"
-            :ref="(el) => { if (el) inputRefs[col.name] = el; }"
-            v-model="form[col.name]"
-            :disabled="saving"
-            :aria-invalid="fieldErrors[col.name] ? 'true' : undefined"
-            class="min-h-[44px] w-full rounded-ctrl border bg-bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            :class="fieldErrors[col.name] ? 'border-error' : 'border-border-strong'"
-            @change="delete fieldErrors[col.name]"
-          >
-            <option value="">-- เลือก{{ col.name }} --</option>
-            <option v-for="opt in (col.options || [])" :key="opt" :value="opt">{{ opt }}</option>
-          </select>
+          <template v-else-if="col.type === 'enum'">
+            <input
+              :id="`field-${col.name}`"
+              :ref="(el) => { if (el) inputRefs[col.name] = el; }"
+              v-model="form[col.name]"
+              type="text"
+              :list="`enum-${col.name}`"
+              :placeholder="`เลือกหรือพิมพ์${col.name}`"
+              :disabled="saving"
+              :aria-invalid="fieldErrors[col.name] ? 'true' : undefined"
+              class="min-h-[44px] w-full rounded-ctrl border bg-bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              :class="fieldErrors[col.name] ? 'border-error' : 'border-border-strong'"
+              @input="delete fieldErrors[col.name]"
+            />
+            <datalist :id="`enum-${col.name}`">
+              <option v-for="opt in (col.options || [])" :key="opt" :value="opt" />
+            </datalist>
+          </template>
 
           <input
             v-else-if="col.type === 'int'"
