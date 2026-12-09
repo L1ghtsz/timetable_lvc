@@ -179,7 +179,8 @@ export function refOptions(ref, allTables = {}, schema = {}) {
     if (!value || seen.has(value)) continue;
     seen.add(value);
     const extra = nameCol ? String(r?.[nameCol] ?? '').trim() : '';
-    options.push({ value, label: extra && extra !== value ? `${value} — ${extra}` : value });
+    const name = extra && extra !== value ? extra : '';
+    options.push({ value, name, label: name ? `${value} — ${name}` : value });
   }
   return { options, targetLabel: tableLabel(ref.table, schema) };
 }
@@ -189,8 +190,8 @@ export function refNames(tableSchema, allTables = {}, schema = {}) {
   const out = {};
   for (const ref of tableSchema?.refs || []) {
     const names = new Map();
-    for (const { value, label } of refOptions(ref, allTables, schema).options) {
-      if (label !== value) names.set(value, label.slice(value.length + 3));
+    for (const { value, name } of refOptions(ref, allTables, schema).options) {
+      if (name) names.set(value, name);
     }
     if (names.size) out[ref.column] = names;
   }

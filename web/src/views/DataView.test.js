@@ -100,7 +100,7 @@ describe('dataRules', () => {
       mockData.tables,
       mockData.schema,
     );
-    expect(nonUnique.options[0]).toEqual({ value: 'แผน_ชย_1', label: 'แผน_ชย_1' });
+    expect(nonUnique.options[0]).toEqual({ value: 'แผน_ชย_1', name: '', label: 'แผน_ชย_1' });
   });
 
   it('finds referencing rows in other tables via schema refs and allows deleting non-unique copies until the last one', () => {
