@@ -70,7 +70,78 @@ def test_pdf_wraps_course_names_without_ellipsis():
 
 
 def test_empty_college_name_uses_default():
-    from engine.timetable.pdf import _college_name
+    from engine.timetable.pdf import _college_name, _term_label
 
     assert _college_name({"college_name": ""}) == "วิทยาลัย"
+    assert _college_name({"college_name": "   "}) == "วิทยาลัย"
+    assert _term_label({"semester": "2", "year": "2569"}) == "ภาคเรียนที่ 2/2569"
+    assert _term_label({"semester": "2", "year": ""}) == "ภาคเรียนที่ 2"
+
+
+def test_pdf_wraps_keep_codes_and_group_id_intact():
+    from fpdf import FPDF
+    from engine.timetable.pdf import DAY_WIDTH, LEFT, LUNCH_WIDTH, RIGHT
+
+    pdf = FPDF(orientation="L", unit="mm", format="A4")
+    pdf.add_font("Sarabun", "", str(Path(__file__).resolve().parents[1] / "fonts" / "Sarabun-Regular.ttf"))
+    pdf.add_font("Sarabun", "B", str(Path(__file__).resolve().parents[1] / "fonts" / "Sarabun-Bold.ttf"))
+    pdf.set_text_shaping(True)
+    teach_w = (RIGHT - LEFT - DAY_WIDTH - LUNCH_WIDTH) / 8
+    narrow_w = teach_w - 1.2 - 3
+    double_w = teach_w * 2 - 1.2 - 3
+
+    pdf.set_font("Sarabun", "B", 7)
+    assert "(20001-1004)" in wrap_and_truncate(pdf, "กฎหมายแรงงาน (20001-1004)", narrow_w, 3)
+    double_lines = wrap_and_truncate(pdf, "ภาษาอังกฤษโครงงานบูรณาการวิชาชีพ (20000-1202)", double_w, 3)
+    assert ")" not in double_lines and "(20000-1202)" in double_lines[-1]
+
+    pdf.set_font("Sarabun", "", 6.1)
+    group_lines = wrap_and_truncate(pdf, "กลุ่ม: เทคโนโลยีธุรกิจดิจิทัล ปวช.2 (682191001)", narrow_w, 2)
+    assert "(682191001)" in "".join(group_lines) and "…" not in "".join(group_lines)
+
+
+def test_pdf_layout_header_lunch_and_footer_year():
+    from fpdf import FPDF
+    from engine.timetable.pdf import DAY_HEIGHT, DAY_WIDTH, HEADER_HEIGHT, LEFT, LUNCH_WIDTH, TABLE_TOP, _draw_page
+
+    class SpyPDF(FPDF):
+        def __init__(self):
+            super().__init__(orientation="L", unit="mm", format="A4")
+            self.drawn_lines = []
+            self.drawn_texts = []
+
+        def line(self, x1, y1, x2, y2):
+            self.drawn_lines.append((x1, y1, x2, y2))
+            super().line(x1, y1, x2, y2)
+
+        def text(self, x=0, y=0, text=""):
+            self.drawn_texts.append((x, y, text))
+            super().text(x, y, text)
+
+    pdf = SpyPDF()
+    fonts = Path(__file__).resolve().parents[1] / "fonts"
+    pdf.add_font("Sarabun", "", str(fonts / "Sarabun-Regular.ttf"))
+    pdf.add_font("Sarabun", "B", str(fonts / "Sarabun-Bold.ttf"))
+    pdf.set_text_shaping(True)
+    pdf.add_page()
+    result = ref_result()
+    result["courses"]["C2"] = "กฎหมายแรงงาน"
+    result["groups"]["G01"] = "เทคโนโลยีธุรกิจดิจิทัล ปวช.2 (682191001)"
+    result["entries"] = [{"day": "จันทร์", "start_period": 1, "length": 1, "group_id": "G01",
+                          "course_key": "C2", "teacher_id": "T01", "room_id": "R01", "is_activity": False}]
+    _draw_page(pdf, result, "teacher", "T01", "ห้องปฏิบัติการ", 1, 1)
+
+    title_y = next(y for _, y, t in pdf.drawn_texts if t == "ห้องปฏิบัติการ")
+    term_y = next(y for _, y, t in pdf.drawn_texts if t == "ภาคเรียนที่ 2/2569")
+    assert term_y - title_y >= 6.5
+    assert any(t == "วิทยาลัยตัวอย่าง · ภาคเรียนที่ 2/2569" for _, _, t in pdf.drawn_texts)
+    assert any("(682191001)" in t for _, _, t in pdf.drawn_texts)
+
+    lunch_left = LEFT + DAY_WIDTH + 4 * ((285 - LEFT - DAY_WIDTH - LUNCH_WIDTH) / 8)
+    lunch_right = lunch_left + LUNCH_WIDTH
+    body_top = TABLE_TOP + HEADER_HEIGHT
+    body_bottom = body_top + 5 * DAY_HEIGHT
+    for x1, y1, x2, y2 in pdf.drawn_lines:
+        if y1 == y2 and body_top < y1 < body_bottom:
+            assert x2 <= lunch_left + 1e-6 or x1 >= lunch_right - 1e-6
 

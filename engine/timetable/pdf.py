@@ -10,8 +10,8 @@ from fpdf import FPDF
 MONTHS_TH = ("มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
              "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม")
 PAGE_WIDTH, PAGE_HEIGHT = 297, 210
-LEFT, RIGHT, TABLE_TOP = 12, 285, 34
-DAY_WIDTH, LUNCH_WIDTH, HEADER_HEIGHT, DAY_HEIGHT = 24, 11.5, 16, 25.2
+LEFT, RIGHT, TABLE_TOP = 12, 285, 34.5
+DAY_WIDTH, LUNCH_WIDTH, HEADER_HEIGHT, DAY_HEIGHT = 24, 11.5, 16, 25.0
 TEACH_WIDTH = (RIGHT - LEFT - DAY_WIDTH - LUNCH_WIDTH) / 8
 INK, TEXT, GRID, LIGHT, BREAK = (31, 41, 55), (55, 65, 81), (156, 163, 175), (243, 244, 246), (229, 231, 235)
 THAI_MARKS = set("\u0e31\u0e34\u0e35\u0e36\u0e37\u0e38\u0e39\u0e3a\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c\u0e4d\u0e4e")
@@ -22,17 +22,26 @@ def _width(pdf, text):
 
 
 def _college_name(result):
-    return str(result.get("college_name") or "วิทยาลัย")
+    return str(result.get("college_name") or "").strip() or "วิทยาลัย"
+
+
+def _term_label(result):
+    semester = str(result.get("semester") or "-")
+    year = str(result.get("year") or "")
+    return f"ภาคเรียนที่ {semester}/{year}".rstrip("/")
 
 
 def wrap_and_truncate(pdf, text: str, max_width_mm: float, max_lines: int) -> list[str]:
+    units = []
+    for part in re.findall(r"\([^)]*\)|[ก-๙]+\.\d+|[A-Za-z0-9._-]+|.", str(text)):
+        units.extend([part] if len(part) == 1 or _width(pdf, part) <= max_width_mm else list(part))
     lines = []
     line = ""
-    for char in str(text):
-        candidate = line + char
-        if line and char not in THAI_MARKS and _width(pdf, candidate) > max_width_mm:
+    for unit in units:
+        candidate = line + unit
+        if line and unit not in THAI_MARKS and _width(pdf, candidate) > max_width_mm:
             lines.append(line.rstrip())
-            line = char if char not in THAI_MARKS else line + char
+            line = unit.lstrip() if unit not in THAI_MARKS else line + unit
         else:
             line = candidate
     if line or not lines:
@@ -64,25 +73,23 @@ def _period_columns():
 def _draw_header(pdf, result, view, title):
     pdf.set_text_color(*INK)
     pdf.set_font("Sarabun", "B", 13)
-    pdf.text(LEFT, 18, _college_name(result))
+    pdf.text(LEFT, 16.5, _college_name(result))
     badge = {"group": "ตารางเรียนประจำกลุ่ม", "teacher": "ตารางสอนประจำครู", "room": "ตารางการใช้ห้อง"}[view]
     badge_w = pdf.get_string_width(badge) + 8
     pdf.set_fill_color(*LIGHT)
     pdf.set_draw_color(*TEXT)
-    pdf.rect(RIGHT - badge_w, 12.5, badge_w, 6.5, style="DF")
+    pdf.rect(RIGHT - badge_w, 12, badge_w, 6.5, style="DF")
     pdf.set_font("Sarabun", "B", 9.5)
-    pdf.text(RIGHT - badge_w + 4, 17, badge)
+    pdf.text(RIGHT - badge_w + 4, 16.5, badge)
     pdf.set_font("Sarabun", "B", 15)
     title_line = wrap_and_truncate(pdf, title, RIGHT - LEFT - 100, 1)[0]
-    pdf.text(LEFT, 26, title_line)
+    pdf.text(LEFT, 23.8, title_line)
     pdf.set_font("Sarabun", "", 9.5)
     pdf.set_text_color(*TEXT)
-    semester = str(result.get("semester") or "-")
-    year = str(result.get("year") or "")
-    pdf.text(LEFT, 31, f"ภาคเรียนที่ {semester}/{year}".rstrip("/"))
+    pdf.text(LEFT, 30.8, _term_label(result))
     pdf.set_draw_color(*INK)
     pdf.set_line_width(0.22)
-    pdf.line(LEFT, 32.5, RIGHT, 32.5)
+    pdf.line(LEFT, 32.8, RIGHT, 32.8)
 
 
 def _entry_lines(result, entry, view):
@@ -162,9 +169,14 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
     for x in x_positions:
         pdf.line(x, TABLE_TOP, x, table_bottom)
     pdf.line(RIGHT, TABLE_TOP, RIGHT, table_bottom)
+    lunch_left, lunch_right = x_positions[5], x_positions[6]
     for row in range(len(result.get("days", [])) + 1):
         y = TABLE_TOP + HEADER_HEIGHT + row * DAY_HEIGHT
-        pdf.line(LEFT, y, RIGHT, y)
+        if 0 < row < len(result.get("days", [])):
+            pdf.line(LEFT, y, lunch_left, y)
+            pdf.line(lunch_right, y, RIGHT, y)
+        else:
+            pdf.line(LEFT, y, RIGHT, y)
     pdf.set_draw_color(*INK)
     pdf.set_line_width(0.2)
     pdf.rect(LEFT, TABLE_TOP, RIGHT - LEFT, table_bottom - TABLE_TOP)
@@ -190,7 +202,8 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
             font_size = 7.0 if subject else 6.1
             pdf.set_font("Sarabun", "B" if subject else "", font_size)
             pdf.set_text_color(*(INK if subject else TEXT))
-            wrapped = wrap_and_truncate(pdf, text, width - 3, 3 if subject else 1)
+            max_lines = 3 if subject else (2 if text.startswith("กลุ่ม:") else 1)
+            wrapped = wrap_and_truncate(pdf, text, width - 3, max_lines)
             for line in wrapped:
                 baseline = y + 5.1 + drawn * 3.5
                 if baseline > y + DAY_HEIGHT - 1.4:
@@ -211,7 +224,7 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
     pdf.set_font("Sarabun", "", 8.2)
     pdf.set_text_color(*TEXT)
     pdf.text(LEFT, 195, footer_date)
-    pdf.text(112, 195, f"{_college_name(result)} · ภาคเรียนที่ {result.get('semester', '-')}")
+    pdf.text(112, 195, f"{_college_name(result)} · {_term_label(result)}")
     pdf.set_font("Sarabun", "B", 8.2)
     pdf.text(RIGHT - 26, 195, f"หน้า {page_number} / {total_pages}")
 
