@@ -139,7 +139,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
         data-testid="drawer-close"
         aria-label="ปิดเมนู"
         title="ปิดเมนู"
-        class="sidebar-focus flex min-h-[44px] min-w-[44px] items-center justify-center rounded-ctrl text-white/85 hover:bg-ink-active hover:text-white lg:hidden"
+        class="sidebar-focus flex min-h-[44px] min-w-[44px] items-center justify-center rounded-ctrl text-white/90 hover:bg-ink-active hover:text-white lg:hidden"
         @click="close"
       >
         <X class="size-5" :stroke-width="2" aria-hidden="true" />
@@ -167,7 +167,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
         :class="navItemClass(isUpload)"
       >
         <Upload class="size-5 shrink-0" :stroke-width="2" aria-hidden="true" />
-        <span class="flex-1 truncate"><span class="mr-1.5 tabular-nums text-white/75">1</span>นำเข้าไฟล์</span>
+        <span class="flex-1 truncate"><span class="mr-1.5 tabular-nums text-white/90">1</span>นำเข้าไฟล์</span>
         <span v-if="step1Done" data-testid="step-1-done" class="inline-flex shrink-0 items-center text-white">
           <CircleCheck class="size-4" :stroke-width="2" aria-hidden="true" />
           <span class="sr-only">เสร็จแล้ว</span>
@@ -185,7 +185,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
             :class="navItemClass(isData)"
           >
             <ClipboardCheck class="size-5 shrink-0" :stroke-width="2" aria-hidden="true" />
-            <span class="flex-1 truncate"><span class="mr-1.5 tabular-nums text-white/75">2</span>ตรวจข้อมูล</span>
+            <span class="flex-1 truncate"><span class="mr-1.5 tabular-nums text-white/90">2</span>ตรวจข้อมูล</span>
             <span v-if="step2Done" data-testid="step-2-done" class="inline-flex shrink-0 items-center text-white">
               <CircleCheck class="size-4" :stroke-width="2" aria-hidden="true" />
               <span class="sr-only">เสร็จแล้ว</span>
@@ -198,7 +198,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
             title="แสดงรายการข้อมูล"
             :aria-expanded="dataDropdownOpen ? 'true' : 'false'"
             aria-controls="sidebar-data-list"
-            class="sidebar-focus flex min-h-[44px] min-w-[36px] shrink-0 items-center justify-center rounded-ctrl text-white/85 hover:bg-ink-active hover:text-white"
+            class="sidebar-focus flex min-h-[44px] min-w-[36px] shrink-0 items-center justify-center rounded-ctrl text-white/90 hover:bg-ink-active hover:text-white"
             @click="toggleDataDropdown"
             @keydown.enter.prevent="toggleDataDropdown"
             @keydown.space.prevent="toggleDataDropdown"
@@ -215,7 +215,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
             aria-disabled="true"
             aria-describedby="step-2-reason"
             data-testid="nav-data-disabled"
-            class="sidebar-focus flex min-h-[44px] cursor-not-allowed items-center gap-2.5 rounded-ctrl border-l-[3px] border-transparent px-3 text-[15px] text-white/70 opacity-75"
+            class="sidebar-focus flex min-h-[44px] cursor-not-allowed items-center gap-2.5 rounded-ctrl border-l-[3px] border-transparent px-3 text-[15px] text-white/90 opacity-75"
             @keydown.enter.prevent
             @keydown.space.prevent
           >
@@ -224,7 +224,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
           </span>
           <span
             id="step-2-reason"
-            class="mt-0.5 hidden pl-10 text-[13px] text-white/75 group-focus-within:block group-hover:block"
+            class="mt-0.5 hidden pl-10 text-[13px] text-white/90 group-focus-within:block group-hover:block"
           >
             {{ step2Reason }}
           </span>
@@ -243,11 +243,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
               :data-testid="`sidebar-table-${item.key}`"
               :aria-current="isData && activeDataTable === item.key ? 'page' : undefined"
               class="sidebar-focus flex min-h-[36px] items-center justify-between gap-2 rounded-ctrl px-2.5 py-1 text-[13px]"
-              :class="isData && activeDataTable === item.key ? 'bg-ink-active font-semibold text-white' : 'text-white/80 hover:bg-ink-active/50 hover:text-white'"
+              :class="isData && activeDataTable === item.key ? 'bg-ink-active font-semibold text-white' : 'text-white/90 hover:bg-ink-active/50 hover:text-white'"
             >
               <span class="truncate">{{ item.label }}</span>
               <span class="flex shrink-0 items-center gap-1.5 tabular-nums">
-                <span v-if="item.count !== null" class="text-white/75">{{ item.count }}</span>
+                <span v-if="item.count !== null" class="text-white/90">{{ item.count }}</span>
                 <span v-if="item.errors > 0" class="font-semibold text-sidebar-error" :aria-label="`ข้อผิดพลาด ${item.errors} ข้อ`">
                   {{ item.errors }}
                 </span>
@@ -266,7 +266,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
         :class="navItemClass(isTimetable)"
       >
         <CalendarDays class="size-5 shrink-0" :stroke-width="2" aria-hidden="true" />
-        <span class="flex-1 truncate"><span class="mr-1.5 tabular-nums text-white/75">3</span>ตารางเรียนและ PDF</span>
+        <span class="flex-1 truncate"><span class="mr-1.5 tabular-nums text-white/90">3</span>ตารางเรียนและ PDF</span>
         <span v-if="hasResult" data-testid="step-3-done" class="inline-flex shrink-0 items-center text-white">
           <CircleCheck class="size-4" :stroke-width="2" aria-hidden="true" />
           <span class="sr-only">เสร็จแล้ว</span>
@@ -295,7 +295,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
       <p class="text-[13px] font-medium text-white">
         {{ activeJobId ? 'มีงานจัดตารางที่เปิดอยู่' : 'ยังไม่มีงานในระบบ' }}
       </p>
-      <p class="mt-0.5 text-[13px] text-white/75">เก็บข้อมูลชั่วคราว 24 ชม. · แนะนำส่งออก Excel</p>
+      <p class="mt-0.5 text-[13px] text-white/90">เก็บข้อมูลชั่วคราว 24 ชม. · แนะนำส่งออก Excel</p>
     </div>
   </aside>
 </template>

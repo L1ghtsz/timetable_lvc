@@ -76,11 +76,11 @@ const rows = computed(() =>
             <template v-for="p in result.periods" :key="p.period ?? 'lunch'">
               <th v-if="p.type === 'lunch'" class="lunch-head whitespace-nowrap">
                 <span class="block font-bold">พักเที่ยง</span>
-                <small class="block text-xs font-normal text-white/80 tabular-nums">12–13</small>
+                <small class="block text-xs font-normal text-white/90 tabular-nums">12–13</small>
               </th>
               <th v-else class="period-head whitespace-nowrap">
                 <span class="block text-[16px] font-bold">คาบ {{ p.period }}</span>
-                <small class="block text-[12px] font-normal text-white/80 tabular-nums">{{ p.start_time }}–{{ p.end_time }}</small>
+                <small class="block text-[12px] font-normal text-white/90 tabular-nums">{{ p.start_time }}–{{ p.end_time }}</small>
               </th>
             </template>
           </tr>

@@ -38,7 +38,7 @@ function listVueFiles(dir) {
 }
 
 describe('Look and flow quality guards', () => {
-  it('meets contrast minimums for navy shades, muted text, and sidebar focus ring', () => {
+  it('meets contrast minimums for blue/pink shades, muted text, and sidebar focus ring', () => {
     const css = readFileSync(STYLE_PATH, 'utf8');
     const ink = parseCssVar(css, '--color-ink');
     const inkHover = parseCssVar(css, '--color-ink-hover');
@@ -57,6 +57,12 @@ describe('Look and flow quality guards', () => {
     expect(contrastRatio('#FFFFFF', download)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#FFFFFF', downloadHover)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#FFFFFF', downloadPress)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps translucent white text at /90 or more (below that it drops under 4.5:1 on the blue)', () => {
+    for (const file of listVueFiles(join(WEB_ROOT, 'src'))) {
+      expect(readFileSync(file, 'utf8'), file).not.toMatch(/text-white\/[1-8]\d/);
+    }
   });
 
   it('bundles IBM Plex Sans Thai woff2 fonts with OFL.txt and defines prefers-reduced-motion', () => {

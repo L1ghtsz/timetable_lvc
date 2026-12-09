@@ -78,7 +78,7 @@
   --color-surface: #FFFFFF;
   --color-bg-surface: #FFFFFF;
   --color-bg-subtle: #FBEAF3;
-  /* Zebra stripe for long data rows (light navy tint); row hover must stay distinct from it. */
+  /* Zebra stripe for long data rows (light blue tint); row hover must stay distinct from it. */
   --color-zebra: #F3F8FE;
   --color-row-hover: #FDEEF5;
   --color-border: #D9E5F2;
@@ -348,7 +348,7 @@ h2 {
   outline-offset: 2px;
 }
 
-/* Sidebar focus ring (white 2px on navy) */
+/* Sidebar focus ring (white 2px on blue) */
 .sidebar-focus:focus-visible {
   outline: 2px solid var(--color-sidebar-focus);
   outline-offset: 2px;
@@ -403,7 +403,8 @@ h2 {
   color: #FFFFFF;
 }
 .timetable thead th.lunch-head {
-  background: var(--color-ink-active);
+  /* Dark blue, not pink: keeps the lunch header apart from Tuesday's pink stripe. */
+  background: var(--color-ink-press);
   color: #FFFFFF;
   width: 4rem;
   min-width: 4rem;
