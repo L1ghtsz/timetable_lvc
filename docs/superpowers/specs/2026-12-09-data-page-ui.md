@@ -1,22 +1,22 @@
 # ออกแบบหน้าจอ "ข้อมูล" (Data Page UI Note)
 
 - **ผู้เขียน:** KAREN (UX/UI Designer) · **สำหรับ:** FRIDAY (Frontend Developer)
-- **อ้างอิงสัญญา:** `docs/superpowers/specs/2026-12-09-data-page.md` (ข้อ 5) และ `docs/superpowers/specs/2026-12-09-vocational-timetable-design.md` (§4–§6)
+- **อ้างอิงสัญญา:** `docs/superpowers/specs/2026-12-09-data-page.md` (ข้อ 5), `docs/superpowers/specs/2026-12-09-preline-look.md` (สไตล์การ์ด/ตาราง) และ `docs/superpowers/specs/2026-12-09-vocational-timetable-design.md` (§4–§6)
 - **หลักการ (ponytail):** ใช้ token `@theme` ใน `web/src/style.css` และคอมโพเนนต์เดิม (`AppDrawer`, `IssueList`, รูปแบบ modal ของ `AccessCodeDialog`, ตารางเลื่อนแนวนอนแบบ `TimetableGrid`) ไม่เพิ่มไลบรารีใหม่ ข้อความไทยทั้งหมดใช้ภาษาครู/ฝ่ายวิชาการที่บอกวิธีแก้ชัดเจน
 
 ---
 
 ## 1. เมนู เส้นทาง และโครงสร้างหน้าหลัก
 
-- **เมนูใน `AppDrawer.vue`:** เพิ่มรายการ **`ข้อมูล`** ต่อจาก `อัปโหลดและจัดตาราง` (ก่อน `ตารางสอน`) เปิดใช้งานได้ตลอดเวลา:
+- **เมนูใน `AppDrawer.vue`:** เพิ่มรายการ **`ข้อมูล`** ในกลุ่ม `จัดการข้อมูล` ต่อจาก `อัปโหลดและจัดตาราง` เปิดใช้งานได้ตลอดเวลา:
   - มี `activeJobId` → ไป `/jobs/${activeJobId}/data`
-  - ไม่มีงาน → ไป `/data` (แสดงหน้าว่างข้อ 7)
+  - ไม่มีงาน → ไป `/data` (แสดงหน้าว่างข้อ 6)
 - **ส่วนหัวหน้า (Page Header):**
-  - ซ้าย: หัวข้อ `h1` **`ข้อมูลสำหรับจัดตาราง`** + บรรทัดย่อยสถานะรวม เช่น `ผ่านการตรวจทั้งหมด พร้อมจัดตาราง` (สีเขียว `text-success`) หรือ `พบข้อผิดพลาด {E} ข้อ · คำเตือน {W} ข้อ` (สีแดง `text-error`)
-  - ขวา (เรียงปุ่มแนวนอนบน `1280px`, ซ้อนเต็มความกว้างบน `375px`, ทุกปุ่ม `min-h-[44px]`):
-    - ปุ่มรอง: **`ดาวน์โหลด Excel`** (`GET /api/data/:id/export.xlsx`)
+  - ซ้าย: หัวข้อ `h1` **`ข้อมูลสำหรับจัดตาราง`** + ป้าย pill สถานะรวม เช่น `✓ ผ่านการตรวจทั้งหมด พร้อมจัดตาราง` (`border-success-border bg-success-bg text-success`) หรือ `พบข้อผิดพลาด {E} ข้อ · คำเตือน {W} ข้อ` (`border-error-border bg-error-bg text-error`)
+  - ขวา (เรียงปุ่มแนวนอนบน `1280px`, ซ้อนเต็มความกว้างบน `375px`, ทุกปุ่ม `min-h-[44px] sm:min-h-[38px]`):
     - ปุ่มหลัก: **`ตรวจและจัดตาราง`** (`bg-primary text-white`, ปิดใช้งานเมื่อ `validation.ok === false` หรือกำลังบันทึก/จัดตาราง) — กดแล้วเรียก `POST /api/solve/:id` แล้วพาไป `/jobs/:id/dashboard`
-  - บรรทัดช่วยจำเล็กใต้ส่วนหัว (`text-xs text-text-muted`): `ข้อมูลในระบบเก็บชั่วคราว 24 ชั่วโมง แนะนำให้กด "ดาวน์โหลด Excel" เก็บไว้หลังแก้ไขเสร็จ`
+    - *(ปุ่มนำเข้า/ส่งออก Excel อยู่ในแถบหัวการ์ดตารางข้อ 5.1 เพื่อไม่ให้ปุ่มซ้ำกันสองจุด)*
+  - บรรทัดช่วยจำเล็กใต้ส่วนหัว (`text-xs text-text-muted`): `ข้อมูลในระบบเก็บชั่วคราว 24 ชั่วโมง แนะนำให้กด "ส่งออก Excel" เก็บไว้หลังแก้ไขเสร็จ`
 
 ---
 
@@ -85,14 +85,31 @@
 
 ## 5. ตารางข้อมูล การแสดงปัญหาของแถว ฟอร์มเพิ่ม/แก้ และยืนยันการลบ
 
-### 5.1 แถบเครื่องมือและตาราง
-- **แถบเหนือตาราง (`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between`):**
-  - ซ้าย: ช่องค้นหา (`input[type="search"]`, `placeholder="ค้นหาในตารางนี้..."`, `min-h-[44px]`, ค้นหาทุกคอลัมน์ในแท็บปัจจุบัน) + ปุ่มตัวกรอง **`เฉพาะแถวที่มีปัญหา ({count})`** (แสดงเฉพาะเมื่อแท็บนี้มีแถวที่ติด error/warning)
-  - ขวา: ตัวนับ `แสดง {shown} จาก {total} แถว` (`tabular-nums text-xs text-text-muted`) + ปุ่มหลัก **`+ เพิ่มแถว`** (`min-h-[44px] bg-primary text-white`)
-- **ตาราง (`overflow-x-auto rounded-card border border-border bg-bg-surface shadow-card`):**
-  - บนมือถือ (`md:hidden`) แสดงคำใบ้ `เลื่อนซ้าย–ขวาเพื่อดูคอลัมน์ทั้งหมด`
-  - คอลัมน์: **`แถว`** (เลขแถวแบบ Excel คือ `index + 2`, `tabular-nums`, คงลำดับจริงแม้กำลังค้นหา) + คอลัมน์ทั้งหมดตาม `schema[table].columns` + คอลัมน์ **`จัดการ`** มีปุ่ม `แก้ไข` และ `ลบ` (`min-h-[44px]` บนมือถือ, `min-h-[36px]` บนเดสก์ท็อป)
-  - **กรณีไม่มีข้อมูลในแท็บ:** กล่องกลางตาราง `ยังไม่มีข้อมูลในตาราง "{label}"` + ปุ่ม `+ เพิ่มรายการแรก` (ถ้าเกิดจากการค้นหาไม่พบ ให้แสดง `ไม่พบแถวที่ตรงกับ "{query}"` + ปุ่ม `ล้างคำค้น`)
+### 5.1 การ์ดตารางข้อมูล (สไตล์ Preline Data Table Card)
+รวมแถบเครื่องมือ ตัวตาราง และแถบแบ่งหน้าไว้ในการ์ดขาวใบเดียว (`rounded-card border border-border bg-bg-surface shadow-card overflow-hidden`) แบ่งส่วนด้วยเส้นขอบ `border-border`:
+
+- **แถบหัวการ์ดตาราง (`border-b border-border p-4 sm:px-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between`):**
+  - **ซ้าย (ค้นหา + กรอง):**
+    - ช่องค้นหา (`input[type="search"]` มีไอคอนแว่นขยาย, `rounded-ctrl border border-border bg-bg-page focus:bg-bg-surface min-h-[44px] sm:min-h-[38px] sm:w-64`, `placeholder="ค้นหาในตารางนี้..."`, ค้นหาทุกคอลัมน์ในแท็บปัจจุบัน)
+    - ตัวกรอง **`กรอง`** (ไม่ต้องใช้ popover ซับซ้อน):
+      - หากตารางปัจจุบันมีคอลัมน์ `enum` ใน `schema[table].columns` หรือมีคอลัมน์หมวดหมู่หลัก (`แผนก` / `ประเภทห้อง`) แสดง `<select aria-label="กรองข้อมูล">` ค่าเริ่มต้น `กรอง: ทั้งหมด`
+      - หากแท็บปัจจุบันมีแถวที่ติด error/warning แสดงปุ่มสลับ **`เฉพาะแถวที่มีปัญหา ({count})`** (`rounded-ctrl border`, active ใช้ `border-error-border bg-error-bg text-error`)
+  - **ขวา (นำเข้า/ส่งออก + เพิ่มข้อมูล):**
+    - ปุ่มรองขอบบาง **`นำเข้าไฟล์`** → พาไป `/upload` (เพื่อนำเข้า `.zip`/`.xlsx` ใหม่)
+    - ปุ่มรองขอบบาง **`ส่งออก Excel`** → ดาวน์โหลด `GET /api/data/:id/export.xlsx` (ใช้แทนปุ่มดาวน์โหลด Excel ของข้อตกลงกลาง)
+    - ปุ่มหลัก **`+ เพิ่ม{label}`** (`bg-primary text-white hover:bg-primary-hover`, เช่น `+ เพิ่มครู`)
+    - บน `375px`: ปุ่มเรียงห่อแถว (`flex flex-wrap gap-2`) และทุกปุ่ม `min-h-[44px]`
+- **ตัวตาราง (`overflow-x-auto`):**
+  - บนมือถือ (`md:hidden`) แสดงคำใบ้เหนือตาราง `px-4 pt-2 text-xs text-text-muted`: `เลื่อนซ้าย–ขวาเพื่อดูคอลัมน์ทั้งหมด`
+  - หัวตาราง `<thead>`: `bg-bg-page border-b border-border text-xs font-semibold text-text-muted` (`px-4 py-3 text-left whitespace-nowrap`)
+  - แถวข้อมูล `<tbody>`: `divide-y divide-border`, แต่ละแถว `hover:bg-bg-page/70 transition-colors`
+  - คอลัมน์: **`แถว`** (เลขแถวแบบ Excel คือ `index + 2`, `tabular-nums text-text-muted`, คงเลขแถวจริงแม้กำลังค้นหา/กรอง/เปลี่ยนหน้า) + คอลัมน์ทั้งหมดตาม `schema[table].columns` + คอลัมน์ **`จัดการ`** ชิดขวา มีปุ่มขอบบาง `แก้ไข` และปุ่มแดง `ลบ` (`min-h-[44px]` บนมือถือ, `min-h-[34px]` บนเดสก์ท็อป)
+  - **ป้าย Tag Chips ในตาราง:** คอลัมน์ที่เป็น `enum` (เช่น ประเภทห้อง, ประเภทวิชา) หรือป้ายสถานะแถว แสดงเป็นชิปมน `inline-flex rounded-pill bg-bg-subtle px-2.5 py-0.5 text-xs font-medium text-text-secondary` เพื่อให้อ่านสแกนง่ายเหมือนตารางในเทมเพลต *(ไม่ใส่คอลัมน์ Checkbox และ Avatar — เลื่อนไว้ใน "ทำทีหลัง")*
+  - **กรณีไม่มีข้อมูลในแท็บ:** กล่องกลางตาราง `py-10 text-center` ข้อความ `ยังไม่มีข้อมูลในตาราง "{label}"` + ปุ่ม `+ เพิ่มรายการแรก` (ถ้าเกิดจากการค้นหา/กรองไม่พบ แสดง `ไม่พบแถวที่ตรงกับเงื่อนไขที่เลือก` + ปุ่ม `ล้างตัวกรอง`)
+- **แถบแบ่งหน้าท้ายการ์ด (`border-t border-border px-4 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-2 text-sm`):**
+  - แบ่งหน้าฝั่ง client ทีละ **20 แถวต่อหน้า** (รีเซ็ตกลับหน้า 1 อัตโนมัติเมื่อสลับแท็บ พิมพ์ค้นหา หรือเปลี่ยนตัวกรอง)
+  - ซ้าย: `แสดง {start}–{end} จาก {filteredTotal} รายการ` (`tabular-nums text-text-muted`, ถ้ากำลังกรอง/ค้นหาต่อท้าย `(ทั้งหมด {total})`)
+  - ขวา: ปุ่มขอบบาง **`ก่อนหน้า`** + ข้อความ **`หน้า {page} จาก {totalPages}`** (`tabular-nums font-medium text-text-primary px-2`) + ปุ่มขอบบาง **`ถัดไป`** (ปิดใช้งานเมื่ออยู่หน้าแรก/หน้าสุดท้าย; ถ้ามีหน้าเดียวแสดงเฉพาะตัวนับด้านซ้ายหรือปิดทั้งสองปุ่มให้สม่ำเสมอ)
 
 ### 5.2 การแสดงปัญหาจาก Validation ที่แถว
 - **ปัญหาระดับตาราง (ไม่มีเลข `row`):** แสดงด้านบนตารางด้วยคอมโพเนนต์ `IssueList.vue` เดิม
