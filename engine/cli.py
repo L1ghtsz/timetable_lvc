@@ -18,6 +18,14 @@ class InputError(ValueError):
     pass
 
 
+# Exit code the server maps to 404: the filter matched no group.
+NO_MATCH_EXIT = 3
+
+
+class NoMatchError(InputError):
+    pass
+
+
 def _check_tables(tables):
     if not isinstance(tables, dict):
         raise InputError("tables.json ต้องเป็นออบเจกต์")
@@ -183,7 +191,7 @@ def main(argv=None) -> int:
                 dataset = Dataset.from_json((Path(args.job) / "dataset.json").read_text(encoding="utf-8"))
                 group_ids = filtered_group_ids(dataset, args.dept, args.level)
                 if not group_ids:
-                    raise InputError("ไม่มีรายการตรงกับตัวกรอง")
+                    raise NoMatchError("ไม่มีรายการตรงกับตัวกรอง")
             pages = render_pdf(result, args.view, args.id, args.out, group_ids=group_ids)
             print(f"สร้าง PDF แล้ว {pages} หน้า")
             return 0
@@ -204,7 +212,7 @@ def main(argv=None) -> int:
         return int(error.code or 0)
     except InputError as error:
         print(f"ทำรายการไม่สำเร็จ: {error}", file=sys.stderr)
-        return 1
+        return NO_MATCH_EXIT if isinstance(error, NoMatchError) else 1
     except Exception as error:
         print(f"ทำรายการไม่สำเร็จ ({type(error).__name__}) กรุณาตรวจสอบไฟล์และข้อมูลที่ระบุ", file=sys.stderr)
         return 1

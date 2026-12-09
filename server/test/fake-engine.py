@@ -169,6 +169,8 @@ def main() -> int:
         return 0
 
     if args.cmd == "pdf":
+        if args.dept == "ไม่มี":
+            return 3
         Path(args.out).write_bytes(f"%PDF-1.4\n%{time.time_ns()}\n%filter={args.dept}|{args.level}\n".encode("utf-8"))
         return 0
 

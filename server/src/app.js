@@ -373,9 +373,13 @@ export function createApp(config) {
     if (!fs.existsSync(pdfPath)) {
       const args = ["pdf", "--job", jobDir, "--view", view, "--out", pdfPath];
       if (itemId) args.push("--id", itemId);
-      if (dept) args.push("--dept", dept);
-      if (level) args.push("--level", level);
+      // "--opt=value" keeps a value that starts with "-" from being read as an option.
+      if (dept) args.push(`--dept=${dept}`);
+      if (level) args.push(`--level=${level}`);
       const out = await runEngine(args, engineOpts(60_000));
+      if (out.code === 3) {
+        return res.status(404).json({ detail: "ไม่มีรายการตรงกับตัวกรอง" });
+      }
       if (out.code !== 0 || !fs.existsSync(pdfPath)) {
         return res.status(500).json({ detail: out.stderr.trim() || "สร้าง PDF ไม่สำเร็จ" });
       }

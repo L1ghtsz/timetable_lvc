@@ -246,6 +246,12 @@ describe("Express timetable server (fake engine)", () => {
     const unfiltered = await get("view=all");
     assert.match(unfiltered.body.toString("utf8"), /%filter=\|\n/);
 
+    const none = await request(ctx.app).get(`/api/export/${jobId}.pdf?view=all&f_dept=${encodeURIComponent("ไม่มี")}`);
+    assert.equal(none.status, 404);
+    assert.equal(none.body.detail, "ไม่มีรายการตรงกับตัวกรอง");
+    const dash = await get("view=all&f_dept=-x");
+    assert.match(dash.body.toString("utf8"), /%filter=-x\|/);
+
     // A single item ignores the filters.
     const single = await get(`view=group&id=G01&f_dept=${dept}`);
     assert.match(single.body.toString("utf8"), /%filter=\|\n/);

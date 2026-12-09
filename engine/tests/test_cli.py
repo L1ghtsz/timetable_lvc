@@ -44,6 +44,21 @@ def test_solve_progress_records_start_and_time_limit(tmp_path, monkeypatch):
     assert abs(running["started_at"] - __import__("time").time()) < 30
 
 
+def test_pdf_filter_without_match_exits_3(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from engine import cli
+
+    job = tmp_path / "job"
+    job.mkdir()
+    (job / "result.json").write_text("{}", encoding="utf-8")
+    (job / "dataset.json").write_text("{}", encoding="utf-8")
+    ds = SimpleNamespace(groups={"A1": SimpleNamespace(major="ช่างยนต์", year=1)})
+    monkeypatch.setattr(cli.Dataset, "from_json", staticmethod(lambda _: ds))
+    args = ["pdf", "--job", str(job), "--view", "all", "--out", str(tmp_path / "x.pdf")]
+    assert cli.main(args + ["--dept=-x"]) == cli.NO_MATCH_EXIT
+    assert cli.main(args + ["--level=9"]) == cli.NO_MATCH_EXIT
+
+
 def test_cli_bad_file_exit0_with_errors(tmp_path):
     bad = tmp_path / "bad.txt"
     bad.write_text("bad", encoding="utf-8")
