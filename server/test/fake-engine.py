@@ -87,6 +87,9 @@ def main() -> int:
             "stats": {"solve_seconds": 0.16},
             "dashboard": {"cards": {"groups": 1, "teachers": 1, "rooms": 1, "courses": 1, "total_hours": 2, "clashes": 0}},
         }
+        # Manual UI demo: FAKE_RESULT_JSON points at a full sample result (e.g. web/src/mock/result.json).
+        if os.environ.get("FAKE_RESULT_JSON"):
+            result = json.loads(Path(os.environ["FAKE_RESULT_JSON"]).read_text(encoding="utf-8"))
         (job / "result.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
         (job / "progress.json").write_text(
             json.dumps({"status": "optimal", "stage": "done", "stages": stages}, ensure_ascii=False),

@@ -99,7 +99,9 @@ describe("Express timetable server (fake engine)", () => {
       .attach("file", Buffer.from("PK\x03\x04dummy"), "school.zip");
     assert.equal(res.status, 200);
     assert.match(res.body.job_id, /^[0-9a-f-]{36}$/i);
-    assert.equal(res.body.ok, true);
+    assert.equal(res.body.validation.ok, true);
+    assert.deepEqual(res.body.validation.errors, []);
+    assert.equal(res.body.ok, undefined);
     assert.equal(res.body.summary.total_hours, 342);
   });
 
@@ -236,7 +238,7 @@ describe("Express timetable server (real engine)", () => {
         .post("/api/upload")
         .attach("file", zipBuf, "vocational_dataset_csv.zip");
       assert.equal(up.status, 200);
-      assert.equal(up.body.ok, true);
+      assert.equal(up.body.validation.ok, true);
 
       const jobId = up.body.job_id;
       const start = await request(real.app).post(`/api/solve/${jobId}`).send({ time_limit_sec: 60 });

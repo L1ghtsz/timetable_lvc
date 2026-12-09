@@ -80,7 +80,8 @@ export function createApp(config) {
       if (out.code !== 0 || !validation) {
         return res.status(500).json({ detail: out.stderr.trim() || "ตรวจข้อมูลไม่สำเร็จ" });
       }
-      return res.json({ job_id: id, ...validation });
+      const { summary, ...checks } = validation;
+      return res.json({ job_id: id, validation: checks, summary });
     });
   });
 
