@@ -577,7 +577,7 @@ onUnmounted(() => poller?.stop());
           <span>{{ step.label }}</span>
         </li>
       </ol>
-      <StageProgress v-if="result && ['running', 'queued'].includes(result.status)" :status="result.status" :stage="result.stage" :stages="result.stages || []" />
+      <StageProgress v-if="result && ['running', 'queued'].includes(result.status)" :status="result.status" :stage="result.stage" :stages="result.stages || []" :elapsed-sec="result.elapsed_sec ?? null" :time-limit="result.time_limit ?? null" />
       <section v-if="isCannotSchedule" data-testid="dashboard-infeasible" class="mt-4 rounded-card border border-error-border bg-error-bg p-4">
         <h3 class="font-bold text-error">{{ result.status === 'infeasible' ? 'ไม่สามารถจัดตารางให้ตรงตามเงื่อนไขทั้งหมดได้' : 'เกิดข้อผิดพลาด' }}</h3>
         <p class="mt-1 text-sm text-text-secondary">ตรวจสอบรายการด้านล่าง แล้วแก้ข้อมูลที่เกี่ยวข้อง</p>
