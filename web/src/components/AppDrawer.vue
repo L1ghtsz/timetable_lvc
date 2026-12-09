@@ -1,11 +1,11 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import {
-  House, Upload, ClipboardCheck, CalendarCog, CalendarDays, Download,
+  House, Upload, ClipboardCheck, CalendarDays, Download,
   CircleCheck, ChevronDown, ChevronRight, X, Loader2,
 } from 'lucide-vue-next';
-import { isMock, lastJobId, downloadFile, startSolve } from '../api.js';
+import { isMock, lastJobId, downloadFile } from '../api.js';
 import { TABLE_ORDER, tableLabel } from '../dataRules.js';
 import { jobMeta, refreshJobMeta } from '../jobStore.js';
 import { useToast } from '../toast.js';
@@ -16,11 +16,9 @@ const props = defineProps({
 const emit = defineEmits(['close']);
 
 const route = useRoute();
-const router = useRouter();
 const toast = useToast();
 const closeBtnRef = ref(null);
 const downloading = ref(false);
-const solving = ref(false);
 const templateError = ref('');
 
 const activeJobId = computed(() => route.params.id || lastJobId.value || (isMock() ? 'mock' : ''));
@@ -39,8 +37,6 @@ const hasResult = computed(() => jobMeta.jobId === activeJobId.value && jobMeta.
 const step1Done = computed(() => hasJob.value);
 const step2Disabled = computed(() => !hasJob.value);
 const step2Done = computed(() => hasJob.value && !hasErrors.value && (hasResult.value || jobMeta.counts !== null || ['not_started', 'running', 'queued'].includes(jobMeta.status)));
-const solveDisabled = computed(() => solving.value || hasErrors.value || ['running', 'queued'].includes(jobMeta.status));
-
 const step2Reason = computed(() => 'นำเข้าไฟล์ก่อน');
 
 const dataMenuItems = computed(() => [
@@ -70,24 +66,6 @@ function toggleDataDropdown() {
 
 function close() {
   emit('close');
-}
-
-async function solve() {
-  const id = activeJobId.value;
-  solving.value = true;
-  try {
-    await startSolve(id);
-    toast.info('เริ่มจัดตารางแล้ว');
-  } catch (err) {
-    // 409 = already solving: just show the progress.
-    if (err.status !== 409) {
-      toast.error(`จัดตารางไม่สำเร็จ: ${err.message}`);
-      return;
-    }
-  } finally {
-    solving.value = false;
-  }
-  router.push(linkTo(`/jobs/${id}/dashboard`));
 }
 
 async function getTemplate() {
@@ -196,7 +174,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
         </span>
       </RouterLink>
 
-      <!-- Step 2: ตรวจข้อมูล + Data dropdown + solve button -->
+      <!-- Step 2: ตรวจข้อมูล + Data dropdown -->
       <div data-testid="nav-step-2-wrap">
         <div v-if="!step2Disabled" class="flex items-center gap-1">
           <RouterLink
@@ -277,22 +255,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
             </RouterLink>
           </li>
         </ul>
-
-        <div v-if="!step2Disabled" class="mt-1 pl-6">
-          <button
-            type="button"
-            data-testid="nav-solve-btn"
-            :aria-describedby="hasErrors ? 'solve-reason' : undefined"
-            class="sidebar-focus flex min-h-[40px] w-full items-center gap-2 rounded-ctrl bg-white px-3 text-[14px] font-semibold text-ink hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
-            :disabled="solveDisabled"
-            @click="solve"
-          >
-            <Loader2 v-if="solving" class="size-4 shrink-0 animate-spin" :stroke-width="2" aria-hidden="true" />
-            <CalendarCog v-else class="size-4 shrink-0" :stroke-width="2" aria-hidden="true" />
-            <span class="truncate">{{ solving ? 'กำลังเริ่มจัดตาราง…' : hasResult ? 'จัดตารางใหม่' : 'จัดตาราง' }}</span>
-          </button>
-          <p v-if="hasErrors" id="solve-reason" class="mt-0.5 px-1 text-[13px] text-white/75">แก้ข้อผิดพลาดในข้อมูลก่อน</p>
-        </div>
       </div>
 
       <!-- Step 3: ตารางเรียนและ PDF (open even without data: shows an empty grid) -->

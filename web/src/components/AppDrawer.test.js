@@ -54,8 +54,8 @@ describe('AppDrawer', () => {
     expect(idx2).toBeGreaterThan(idx1);
     expect(idx3).toBeGreaterThan(idx2);
     expect(idxTpl).toBeGreaterThan(idx3);
-    // The separate "จัดตาราง" menu is gone; solving lives under step 2 and needs a job.
-    expect(navText).not.toContain('3จัดตาราง');
+    // No "จัดตาราง" item in the sidebar: solving starts from the data page.
+    expect(navText).not.toContain('จัดตาราง');
     expect(w.find('[data-testid="nav-solve-btn"]').exists()).toBe(false);
 
     // Disabled step 2 is focusable with aria-disabled and aria-describedby
@@ -148,33 +148,6 @@ describe('AppDrawer', () => {
     updateJobCounts('job-1', updatedTables, mockData.validation);
     await flushPromises();
     expect(w.get('[data-testid="sidebar-table-teachers"]').text()).toContain(String(updatedTables.teachers.length));
-
-    w.unmount();
-  });
-
-  it('starts solving from the step-2 button and opens the dashboard', async () => {
-    vi.stubGlobal('localStorage', memoryStorage());
-    const fetchMock = vi.fn(async (url) => {
-      if (url === '/api/data/schema') return new Response(JSON.stringify(mockData.schema), { status: 200 });
-      if (url.startsWith('/api/data/')) return new Response(JSON.stringify({ tables: mockData.tables, validation: mockData.validation, has_result: false }), { status: 200 });
-      if (url.startsWith('/api/result/')) return new Response(JSON.stringify({ status: 'not_started' }), { status: 200 });
-      return new Response('{}', { status: 200 });
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    setLastJob('job-1');
-
-    const router = createAppRouter(createMemoryHistory());
-    await router.push('/upload');
-    await router.isReady();
-    const w = mount(App, { global: { plugins: [router] } });
-    await flushPromises();
-
-    const btn = w.get('[data-testid="nav-solve-btn"]');
-    expect(btn.text()).toContain('จัดตาราง');
-    await btn.trigger('click');
-    await flushPromises();
-    expect(fetchMock.mock.calls.some(([url, init]) => url.startsWith('/api/solve') && init?.method === 'POST')).toBe(true);
-    expect(router.currentRoute.value.path).toBe('/jobs/job-1/dashboard');
 
     w.unmount();
   });
