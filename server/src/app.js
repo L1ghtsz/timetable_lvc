@@ -9,6 +9,11 @@ import { createJobDir, readJsonIfExists, resolveJobDir, writeJsonAtomic } from "
 const ALLOWED_VIEWS = new Set(["group", "teacher", "room", "all"]);
 const JOB_NOT_FOUND = { detail: "ไม่พบงานนี้ กรุณาอัปโหลดใหม่" };
 
+function formatValidation(validation) {
+  const { summary, ...checks } = validation;
+  return { validation: checks, summary };
+}
+
 export function createApp(config) {
   fs.mkdirSync(config.jobsDir, { recursive: true });
 
@@ -80,8 +85,7 @@ export function createApp(config) {
       if (out.code !== 0 || !validation) {
         return res.status(500).json({ detail: out.stderr.trim() || "ตรวจข้อมูลไม่สำเร็จ" });
       }
-      const { summary, ...checks } = validation;
-      return res.json({ job_id: id, validation: checks, summary });
+      return res.json({ job_id: id, ...formatValidation(validation) });
     });
   });
 
@@ -156,7 +160,12 @@ export function createApp(config) {
     const progress = await readJsonIfExists(path.join(jobDir, "progress.json"));
     if (progress) return res.json(progress);
 
-    return res.status(404).json({ detail: "ยังไม่ได้เริ่มจัดตาราง" });
+    const validation = await readJsonIfExists(path.join(jobDir, "validation.json"));
+    if (validation) {
+      return res.json({ status: "not_started", stages: [], ...formatValidation(validation) });
+    }
+
+    return res.status(404).json(JOB_NOT_FOUND);
   });
 
   app.get("/api/export/:id.pdf", async (req, res) => {

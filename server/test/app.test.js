@@ -137,6 +137,20 @@ describe("Express timetable server (fake engine)", () => {
     assert.equal(traversal.body.detail, "ไม่พบงานนี้ กรุณาอัปโหลดใหม่");
   });
 
+  it("result returns not_started with validation before solve", async () => {
+    const up = await request(ctx.app)
+      .post("/api/upload")
+      .attach("file", Buffer.from("PK\x03\x04dummy"), "school.zip");
+    const jobId = up.body.job_id;
+
+    const res = await request(ctx.app).get(`/api/result/${jobId}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.status, "not_started");
+    assert.deepEqual(res.body.stages, []);
+    assert.deepEqual(res.body.validation, { ok: true, errors: [], warnings: [] });
+    assert.equal(res.body.summary.total_hours, 342);
+  });
+
   it("result returns progress then result", async () => {
     const up = await request(ctx.app)
       .post("/api/upload")
@@ -221,6 +235,10 @@ describe("Express timetable server (fake engine)", () => {
     const res = await request(ctx.app).get("/jobs/some-id/dashboard");
     assert.equal(res.status, 200);
     assert.ok(res.text.includes("SPA"));
+
+    const nope = await request(ctx.app).get("/nope");
+    assert.equal(nope.status, 200);
+    assert.ok(nope.text.includes("SPA"));
   });
 });
 
