@@ -24,13 +24,18 @@ SHEETS = {
 }
 
 
-def write_template(path: str) -> None:
+def write_template(path: str, tables: dict[str, list[dict]] | None = None) -> None:
     workbook = Workbook()
     workbook.remove(workbook.active)
-    for name, (headers, example) in SHEETS.items():
+    for name, (default_headers, example) in SHEETS.items():
+        rows = (tables or {}).get(name, []) if tables is not None else []
+        headers = default_headers
         sheet = workbook.create_sheet(name)
         sheet.append(headers)
-        if example:
+        if tables is not None:
+            for row in rows:
+                sheet.append([str(row.get(header, "") if row.get(header) is not None else "") for header in headers])
+        elif example:
             sheet.append(example)
         sheet.freeze_panes = "A2"
         sheet.auto_filter.ref = sheet.dimensions

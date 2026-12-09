@@ -5,6 +5,13 @@ from collections import defaultdict
 from engine.timetable.grid import split_hours
 from engine.timetable.model import Block, Course, Dataset, Group, Issue, Room, Section, Teacher
 
+ACTIVITY_CATEGORY = "กิจกรรมเสริมหลักสูตร"
+ACTIVITY_HOURS = 2
+MAX_BLOCK_HOURS = 8
+MAX_GROUP_HOURS = 40
+MAX_ACTIVITY_GROUP_HOURS = 38
+MAX_TEACHER_HOURS = 40
+
 REQUIRED = {
     "courses": ("คีย์รายวิชา", "รายวิชา", "หมวดวิชา"),
     "course_rooms": ("คีย์รายวิชา", "รหัสห้อง"),
@@ -14,6 +21,70 @@ REQUIRED = {
     "teachers": ("รหัสครู", "ชื่อ–นามสกุลครู (สมมติ)", "แผนกวิชา"),
     "teacher_courses": ("รหัสครู", "คีย์รายวิชา", "แผนที่สอนได้"),
 }
+TABLE_LABELS = {
+    "courses": "รายวิชา", "course_rooms": "ห้องที่วิชาใช้ได้", "rooms": "ห้องและพื้นที่",
+    "student_groups": "กลุ่มเรียน", "study_plans": "แผนการเรียน", "teachers": "ครู",
+    "teacher_courses": "วิชาที่ครูสอนได้", "teacher_locks": "การล็อกครู", "settings": "ตั้งค่า",
+}
+TABLE_KEYS = {
+    "courses": ("คีย์รายวิชา",), "course_rooms": ("คีย์รายวิชา", "รหัสห้อง"),
+    "rooms": ("รหัสห้อง",), "student_groups": ("รหัสกลุ่มเรียน",),
+    "study_plans": ("แผ่นงานแผนการเรียน", "คีย์รายวิชา"), "teachers": ("รหัสครู",),
+    "teacher_courses": ("รหัสครู", "คีย์รายวิชา", "แผนที่สอนได้"),
+    "teacher_locks": ("รหัสกลุ่มเรียน", "คีย์รายวิชา"), "settings": ("key",),
+}
+TABLE_REFS = {
+    "course_rooms": (("คีย์รายวิชา", "courses", "คีย์รายวิชา", True),
+                     ("รหัสห้อง", "rooms", "รหัสห้อง", True)),
+    "student_groups": (("แผ่นงานแผนการเรียน", "study_plans", "แผ่นงานแผนการเรียน", False),),
+    "study_plans": (("คีย์รายวิชา", "courses", "คีย์รายวิชา", True),),
+    "teacher_courses": (("รหัสครู", "teachers", "รหัสครู", True),
+                         ("คีย์รายวิชา", "courses", "คีย์รายวิชา", True)),
+    "teacher_locks": (("รหัสกลุ่มเรียน", "student_groups", "รหัสกลุ่มเรียน", True),
+                      ("คีย์รายวิชา", "courses", "คีย์รายวิชา", True),
+                      ("รหัสครู", "teachers", "รหัสครู", True)),
+}
+REQUIRED_VALUES = {
+    "courses": ("คีย์รายวิชา",), "course_rooms": ("คีย์รายวิชา", "รหัสห้อง"),
+    "rooms": ("รหัสห้อง",), "student_groups": ("รหัสกลุ่มเรียน", "แผ่นงานแผนการเรียน"),
+    "study_plans": ("แผ่นงานแผนการเรียน", "คีย์รายวิชา"), "teachers": ("รหัสครู",),
+    "teacher_courses": ("รหัสครู", "คีย์รายวิชา"),
+    "teacher_locks": ("รหัสกลุ่มเรียน", "คีย์รายวิชา", "รหัสครู"), "settings": ("key",),
+}
+
+
+def table_schema() -> dict:
+    from engine.timetable.template import SHEETS
+
+    rules = {
+        "courses": ["รหัสวิชาต้องไม่ซ้ำ"],
+        "course_rooms": ["ห้องที่เลือกต้องมีอยู่ในตารางห้อง"],
+        "rooms": ["ความจุต้องเป็นจำนวนเต็มตั้งแต่ 0 คนขึ้นไป"],
+        "student_groups": [f"ชั่วโมงรวมต่อสัปดาห์ไม่เกิน {MAX_ACTIVITY_GROUP_HOURS} เมื่อมีกิจกรรม หรือ {MAX_GROUP_HOURS} เมื่อไม่มีกิจกรรม"],
+        "study_plans": [f"แต่ละวิชามีชั่วโมงรวมไม่เกิน {MAX_BLOCK_HOURS}",
+                        f"วิชากิจกรรม ({ACTIVITY_CATEGORY}) ต้องมี {ACTIVITY_HOURS} ชั่วโมงต่อสัปดาห์",
+                        "แผนเดียวกันต้องไม่มีรหัสวิชาซ้ำ"],
+        "teachers": ["รหัสครูต้องไม่ซ้ำ"],
+        "teacher_courses": [f"ชั่วโมงสอนที่บังคับของครูไม่เกิน {MAX_TEACHER_HOURS} ชั่วโมงต่อสัปดาห์",
+                            "ครูคุมกิจกรรมต้องมีจำนวนเพียงพอ"],
+        "teacher_locks": ["กลุ่มเรียน วิชา และครูที่ล็อกต้องมีอยู่", "ครูที่ไม่อยู่ในรายชื่อผู้สอนได้รับคำเตือน แต่ยังคงล็อกตามที่ระบุ"],
+        "settings": [],
+    }
+    integer_columns = {"ชั้นปี ปวช.", "กลุ่มที่", "จำนวนผู้เรียน (คน)", "ภาคเรียน", "ปีการศึกษา",
+                       "ทฤษฎี (ชม./สัปดาห์)", "ปฏิบัติ (ชม./สัปดาห์)", "ความจุ (คน)"}
+    schema = {}
+    for table, (headers, _) in SHEETS.items():
+        required = set(REQUIRED_VALUES.get(table, ()))
+        schema[table] = {
+            "label": TABLE_LABELS[table],
+            "columns": [{"name": name, "required": name in required,
+                         "type": "int" if name in integer_columns else "text"} for name in headers],
+            "key": list(TABLE_KEYS[table]),
+            "refs": [{"column": column, "table": ref_table, "to": target, "unique": unique}
+                     for column, ref_table, target, unique in TABLE_REFS.get(table, ())],
+            "rules": rules[table],
+        }
+    return schema
 
 
 def _value(row, key, default=""):
@@ -47,7 +118,7 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
             issues.append(Issue("error", table, 1, f"ไม่พบตาราง {table}"))
             malformed = True
             continue
-        present = set().union(*(row.keys() for row in rows)) if rows else set()
+        present = set().union(*(row.keys() for row in rows)) if rows else set(columns)
         for column in columns:
             if column not in present:
                 issues.append(Issue("error", table, 1, f"ขาดคอลัมน์ {column}"))
@@ -132,16 +203,16 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
         practice = _integer(row, "ปฏิบัติ (ชม./สัปดาห์)", "study_plans", issues, row_number=row_num)
         hours = theory + practice
         course = courses[course_key]
-        is_activity = course.category == "กิจกรรมเสริมหลักสูตร"
+        is_activity = course.category == ACTIVITY_CATEGORY
         if hours == 0:
             issues.append(Issue("error", "study_plans", row_num, "วิชาต้องมีชั่วโมงเรียนอย่างน้อย 1 ชั่วโมงต่อสัปดาห์"))
             continue
-        if hours > 8:
+        if hours > MAX_BLOCK_HOURS:
             issues.append(Issue("error", "study_plans", row_num,
-                                f"วิชา {course.name} มี {hours} ชม./สัปดาห์ เกินที่ระบบรองรับ (สูงสุด 8)"))
+                                f"วิชา {course.name} มี {hours} ชม./สัปดาห์ เกินที่ระบบรองรับ (สูงสุด {MAX_BLOCK_HOURS})"))
             continue
-        if is_activity and hours != 2:
-            issues.append(Issue("error", "study_plans", row_num, f"วิชากิจกรรม {course.name} ต้องมี 2 ชม./สัปดาห์"))
+        if is_activity and hours != ACTIVITY_HOURS:
+            issues.append(Issue("error", "study_plans", row_num, f"วิชากิจกรรม {course.name} ต้องมี {ACTIVITY_HOURS} ชม./สัปดาห์"))
         for group_id, group in groups.items():
             if group.plan != plan:
                 continue
@@ -187,7 +258,7 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
                         allowed_teachers = (locked,)
             sections[section_id] = Section(section_id, group_id, course_key, hours, is_activity,
                                            allowed_teachers, tuple(allowed_rooms), locked)
-            if hours <= 8:
+            if hours <= MAX_BLOCK_HOURS:
                 try:
                     for index, length in enumerate(split_hours(hours), 1):
                         block_id = f"{section_id}-{index}"
@@ -196,7 +267,7 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
                     pass
 
     for group_id, total in group_hours.items():
-        limit = 38 if group_id in group_activity else 40
+        limit = MAX_ACTIVITY_GROUP_HOURS if group_id in group_activity else MAX_GROUP_HOURS
         if total > limit:
             issues.append(Issue("error", "student_groups", group_rows[group_id].get("_row", 1),
                                 f"กลุ่ม {group_id} มีชั่วโมงเรียน {total} ชม. แต่มีช่องเรียนได้ {limit} ชม."))
@@ -229,8 +300,11 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
         elif len(section.teachers) == 1:
             forced_load[section.teachers[0]] += section.hours
     for teacher_id, hours in forced_load.items():
-        if hours > 40:
-            issues.append(Issue("error", "teacher_courses", 1, f"ครูรหัส {teacher_id} มีชั่วโมงที่ต้องสอน {hours} ชม. เกิน 40 ชม./สัปดาห์"))
+        if hours > MAX_TEACHER_HOURS:
+            issue_row = next((row.get("_row", 1) for row in tables.get("teacher_courses", [])
+                              if _value(row, "รหัสครู") == teacher_id), 1)
+            issues.append(Issue("error", "teacher_courses", issue_row,
+                                f"ครูรหัส {teacher_id} มีชั่วโมงที่ต้องสอน {hours} ชม. เกิน {MAX_TEACHER_HOURS} ชม./สัปดาห์"))
 
     for department in {teacher.department for teacher in teachers.values()}:
         activity_sections = [section for section in sections.values() if section.is_activity and groups[section.group_id].major == department]

@@ -9,7 +9,8 @@ import uuid
 
 from engine.timetable.loader import load_upload
 from engine.timetable.model import Dataset, Issue
-from engine.timetable.validate import build_dataset
+from engine.timetable.template import SHEETS, write_template
+from engine.timetable.validate import build_dataset, table_schema
 
 
 def _write(path: Path, value):
@@ -44,19 +45,44 @@ def _validation(tables, issues):
     for (level, table), total in counts.items():
         omitted = sum(1 for issue in deduped if (issue.level, issue.table) == (level, table)) - total
         if omitted:
-            bounded.append(Issue(level, table, "—", f"แสดง 20 รายการแรก และอีก {omitted} รายการ"))
+            bounded.append(Issue(level, table, 1, f"แสดง 20 รายการแรก และอีก {omitted} รายการ"))
     issues = bounded
     errors = [issue.__dict__ for issue in issues if issue.level == "error"]
     warnings = [issue.__dict__ for issue in issues if issue.level == "warning"]
     return dataset, {"ok": not errors, "errors": errors, "warnings": warnings, "summary": summary}
 
 
+def _normalize_tables(tables):
+    if not isinstance(tables, dict):
+        raise ValueError("tables.json ต้องเป็นออบเจกต์")
+    rows_for_validation = {}
+    payload = {}
+    for table in SHEETS:
+        rows = tables.get(table, [])
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise ValueError("รูปแบบตารางไม่ถูกต้อง")
+        validated_rows, saved_rows = [], []
+        columns = SHEETS[table][0]
+        for row_index, row in enumerate(rows, start=2):
+            saved = {column: str(row.get(column, "") if row.get(column) is not None else "")
+                     for column in columns}
+            validated_rows.append({**saved, "_row": row_index})
+            saved_rows.append(saved)
+        rows_for_validation[table] = validated_rows
+        payload[table] = saved_rows
+    return rows_for_validation, payload
+
+
 def _parser():
     parser = argparse.ArgumentParser(prog="python -m engine.cli", description="เครื่องมือจัดตารางสอน")
     commands = parser.add_subparsers(dest="command", required=True)
     validate = commands.add_parser("validate", help="ตรวจไฟล์ข้อมูล")
-    validate.add_argument("--upload", required=True)
-    validate.add_argument("--job", required=True)
+    source = validate.add_mutually_exclusive_group(required=True)
+    source.add_argument("--upload")
+    source.add_argument("--tables")
+    output = validate.add_mutually_exclusive_group(required=True)
+    output.add_argument("--job")
+    output.add_argument("--out")
     solve = commands.add_parser("solve", help="สร้างตารางสอน")
     solve.add_argument("--job", required=True)
     solve.add_argument("--time-limit", type=float, default=60)
@@ -69,6 +95,10 @@ def _parser():
     pdf.add_argument("--out", required=True)
     template = commands.add_parser("template", help="สร้างไฟล์แม่แบบ")
     template.add_argument("--out", required=True)
+    export = commands.add_parser("export", help="ส่งออกข้อมูลเป็น Excel")
+    export.add_argument("--tables", required=True)
+    export.add_argument("--out", required=True)
+    commands.add_parser("schema", help="แสดงโครงสร้างและเงื่อนไขของข้อมูล")
     return parser
 
 
@@ -79,10 +109,16 @@ def main(argv=None) -> int:
     try:
         args = _parser().parse_args(argv)
         if args.command == "validate":
-            job = Path(args.job)
+            job = Path(args.out or args.job)
             job.mkdir(parents=True, exist_ok=True)
-            tables, load_issues = load_upload(args.upload)
+            if args.upload:
+                loaded_tables, load_issues = load_upload(args.upload)
+            else:
+                loaded_tables = json.loads(Path(args.tables).read_text(encoding="utf-8"))
+                load_issues = []
+            tables, payload = _normalize_tables(loaded_tables)
             dataset, validation = _validation(tables, load_issues)
+            _write(job / "tables.json", payload)
             _write(job / "validation.json", validation)
             if validation["ok"] and dataset is not None:
                 (job / "dataset.json").write_text(dataset.to_json(), encoding="utf-8")
@@ -122,9 +158,16 @@ def main(argv=None) -> int:
             print(f"สร้าง PDF แล้ว {pages} หน้า")
             return 0
         if args.command == "template":
-            from engine.timetable.template import write_template
             write_template(args.out)
             print("สร้างไฟล์แม่แบบแล้ว")
+            return 0
+        if args.command == "export":
+            tables = json.loads(Path(args.tables).read_text(encoding="utf-8"))
+            write_template(args.out, tables)
+            print("ส่งออกข้อมูลเป็น Excel แล้ว")
+            return 0
+        if args.command == "schema":
+            print(json.dumps(table_schema(), ensure_ascii=False))
             return 0
     except SystemExit as error:
         return int(error.code or 0)
