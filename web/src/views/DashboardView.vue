@@ -48,7 +48,7 @@ const SUMMARY_TOPICS = [
 // Hex values mirror the --color-dept-* and --color-room-* / --color-heat-* tokens in style.css.
 const DEPT_COLOR = {
   'สามัญสัมพันธ์': '#2563EB',
-  'ช่างยนต์': '#D97706',
+  'ช่างยนต์': '#6B7A3C',
   'ช่างไฟฟ้า': '#3A7CA5',
   'เทคนิคพื้นฐาน': '#6D28D9',
   'เทคโนโลยีธุรกิจดิจิทัล': '#0D9488',
