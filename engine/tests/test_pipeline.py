@@ -1,9 +1,11 @@
+import os
+
 import pytest
 from dataclasses import replace
 
 from engine.timetable.ga import improve
 from engine.timetable.pipeline import run_pipeline
-from engine.timetable.score import hard_violations, soft_score
+from engine.timetable.score import day_range, hard_violations, soft_score
 from engine.timetable.heuristic import greedy
 from engine.timetable.cpsat import solve_cpsat
 from engine.timetable.loader import load_upload
@@ -33,18 +35,22 @@ def test_ga_never_breaks_rules(ref_ds, cpsat_entries):
 
 def test_pipeline_stages(ref_ds):
     seen = []
-    result = run_pipeline(ref_ds, 60, 1, 1, seen.append)
+    result = run_pipeline(ref_ds, 60, os.cpu_count() or 1, 1, seen.append)
     assert [stage["stage"] for stage in result["stages"]] == ["heuristic", "cpsat", "ga"]
     assert [stage["stage"] for stage in seen] == ["heuristic", "cpsat", "ga"]
     assert result["status"] in ("optimal", "feasible")
     assert result["dashboard"]["cards"]["clashes"] == 0
     assert result["college_name"] == "วิทยาลัย"
     assert result["semester"] == "2" and result["year"] == "2569"
-    # Free periods before each group's last class of the day: 72 before 2026-12-09, 18 after.
+    # Free periods before each group's last class of the day: 72 before 2026-12-09, about 21 after.
     periods = {}
     for entry in result["entries"]:
         periods.setdefault((entry["group_id"], entry["day"]), set()).update(range(entry["start_period"], entry["start_period"] + entry["length"]))
-    assert sum(max(p) - len(p) for p in periods.values()) <= 25
+    assert sum(max(p) - len(p) for p in periods.values()) <= 30
+    # Every day stays within one hour of the group's daily average, so no empty or overloaded day.
+    for hours in result["dashboard"]["group_day_hours"].values():
+        low, high = day_range(sum(hours))
+        assert all(low <= day <= high for day in hours), hours
 
 
 def test_pipeline_same_seed_same_result(ref_ds):

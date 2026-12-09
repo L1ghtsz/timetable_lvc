@@ -28,7 +28,7 @@ def run_pipeline(ds: Dataset, time_limit: float, workers: int, seed: int,
     on_progress(event)
 
     solve_budget = max(0.01, float(time_limit) * 0.95)
-    cp_budget = solve_budget * 0.70
+    cp_budget = solve_budget * 0.90
     cp_started = time.perf_counter()
     cp_status, entries = solve_cpsat(ds, hint, cp_budget, workers, seed)
     cp_seconds = time.perf_counter() - cp_started

@@ -1,3 +1,4 @@
+import os
 from dataclasses import replace
 
 import pytest
@@ -25,7 +26,7 @@ def test_greedy_no_clash_in_placed(ref_ds):
 
 
 def test_cpsat_reference_data(ref_ds):
-    status, entries = solve_cpsat(ref_ds, greedy(ref_ds, 1), time_limit=60, workers=1)
+    status, entries = solve_cpsat(ref_ds, greedy(ref_ds, 1), time_limit=60, workers=os.cpu_count() or 1)
     assert status in ("optimal", "feasible")
     assert hard_violations(ref_ds, entries) == []
     assert sum(entry.length for entry in entries) == 342
@@ -34,7 +35,7 @@ def test_cpsat_reference_data(ref_ds):
     periods = {}
     for entry in entries:
         periods.setdefault((entry.group_id, entry.day), set()).update(range(entry.start_period, entry.start_period + entry.length))
-    assert sum(max(p) - len(p) for p in periods.values()) <= 50
+    assert sum(max(p) - len(p) for p in periods.values()) <= 30
 
 
 def test_cpsat_respects_lock(ref_ds):
@@ -80,10 +81,16 @@ def test_cpsat_uses_seed_and_deterministic_time_budget(tiny_dataset, monkeypatch
         def BooleanValue(self, variable):
             return False
 
+        def Value(self, variable):
+            return 0
+
+        def WallTime(self):
+            return 0.0
+
     monkeypatch.setattr(module.cp_model, "CpSolver", FakeSolver)
     status, _ = module.solve_cpsat(tiny_dataset, [], time_limit=3, workers=4, seed=19)
     assert status == "optimal"
     assert captured["random_seed"] == 19
     assert captured["max_deterministic_time"] == 3
-    assert captured["num_search_workers"] == 1
+    assert captured["num_search_workers"] == 4
 

@@ -89,6 +89,14 @@ def hard_violations(ds: Dataset, entries: list[Entry], complete: bool = True) ->
     return violations
 
 
+# A group's day should stay within one hour of its daily average (user, 2026-12-09).
+OUT_OF_RANGE_WEIGHT = 100_000
+
+
+def day_range(week_hours: int) -> tuple[int, int]:
+    return max(0, week_hours // len(DAYS) - 1), -(-week_hours // len(DAYS)) + 1
+
+
 def soft_score(ds: Dataset, entries: list[Entry]) -> float:
     loads = defaultdict(int)
     department_teachers = defaultdict(list)
@@ -109,9 +117,13 @@ def soft_score(ds: Dataset, entries: list[Entry]) -> float:
         average = sum(loads[teacher_id] for teacher_id in members) / len(members)
         load_gap = max(load_gap, *(abs(loads[teacher_id] - average) for teacher_id in members))
     day_spread = sum(max(hours) - min(hours) for hours in group_days.values())
-    # Same goal as the CP-SAT objective: few free periods before the last class, and few gaps.
+    out_of_range = 0
+    for week in group_days.values():
+        low, high = day_range(sum(week))
+        out_of_range += sum(max(0, low - hours, hours - high) for hours in week)
+    # Same goal as the CP-SAT objective: even hours per day first, then few free periods and gaps.
     group_free = sum(max(occupied) - len(occupied) for days in group_periods.values() for occupied in days.values())
-    return 1000 * (group_free + _gaps(group_periods)) + 100 * load_gap + 10 * day_spread + _gaps(teacher_days)
+    return OUT_OF_RANGE_WEIGHT * out_of_range + 2000 * day_spread + 1000 * (group_free + _gaps(group_periods)) + 100 * load_gap + _gaps(teacher_days)
 
 
 def _gaps(periods_by_owner) -> int:
