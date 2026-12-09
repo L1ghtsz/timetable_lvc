@@ -652,7 +652,7 @@ watch(
                 class="min-h-[44px] w-full rounded-ctrl border border-border bg-bg-page px-3 py-2 text-sm text-text-primary focus:border-primary focus:bg-bg-surface focus:outline-none sm:min-h-[38px] sm:w-auto"
                 @change="setFilter(filter.key, $event.target.value)"
               >
-                <option value="">ทั้งหมด</option>
+                <option value="">ทุก{{ filter.label }}</option>
                 <option v-for="option in filter.options" :key="option.value" :value="option.value">{{ option.label }} ({{ option.count }})</option>
               </select>
 

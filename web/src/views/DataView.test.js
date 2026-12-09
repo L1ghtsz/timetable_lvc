@@ -531,6 +531,9 @@ describe('DataView', () => {
     const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
     await flushPromises();
 
+    expect(w.get('[data-testid="filter-dept"] option[value=""]').text()).toBe('ทุกแผนก');
+    expect(w.get('[data-testid="filter-level"] option[value=""]').text()).toBe('ทุกระดับชั้น');
+
     await w.get('[data-testid="filter-dept"]').setValue('ช่างยนต์');
     await flushPromises();
     await w.get('[data-testid="filter-level"]').setValue('1');
