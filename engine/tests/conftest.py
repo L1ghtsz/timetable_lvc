@@ -1,6 +1,7 @@
 import pytest
 
 from engine.timetable.model import Course, Dataset, Group, Room, Section, Teacher
+from engine.timetable.model import Entry
 
 
 @pytest.fixture
@@ -27,4 +28,13 @@ def tiny_dataset():
         },
         blocks={},
     )
+
+
+@pytest.fixture
+def tiny_valid_entries():
+    return [
+        Entry(0, 1, 2, "G1", "C1", "T1", "R1", False, "G1-C1", "G1-C1-1"),
+        Entry(2, 6, 2, "G1", "ACT", "T1", "R2", True, "G1-ACT", "G1-ACT-1"),
+        Entry(1, 1, 2, "G2", "C2", "T2", "R1", False, "G2-C2", "G2-C2-1"),
+    ]
 
