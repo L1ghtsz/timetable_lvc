@@ -1,11 +1,17 @@
 import { reactive, ref } from 'vue';
 import mockResult from './mock/result.json';
+import mockDataTemplate from './mock/data.json';
 
 export const LAST_JOB_KEY = 'lastJobId';
 export const TERMINAL = ['optimal', 'feasible', 'infeasible', 'error'];
 export const LOST_MESSAGE = 'งานนี้หมดอายุหรือเซิร์ฟเวอร์เริ่มใหม่ กรุณาอัปโหลดใหม่';
 
-const FALLBACK = { 401: 'กรุณาใส่รหัสเข้าใช้งาน', 404: LOST_MESSAGE, 413: 'ไฟล์ใหญ่เกิน 5 MB' };
+const FALLBACK = {
+  401: 'กรุณาใส่รหัสเข้าใช้งาน',
+  404: LOST_MESSAGE,
+  409: 'ระบบกำลังจัดตารางอยู่ กรุณารอให้จัดตารางเสร็จก่อนแก้ไขข้อมูล',
+  413: 'ไฟล์หรือข้อมูลมีขนาดใหญ่เกินกำหนด',
+};
 
 function readSavedJob() {
   try {
@@ -93,10 +99,42 @@ export function mockUpload() {
   return mockUploadBody();
 }
 
-function mockRequest(path) {
+let mockTablesState = null;
+
+function mockDataBody() {
+  if (!mockTablesState) mockTablesState = structuredClone(mockDataTemplate.tables);
+  return {
+    tables: structuredClone(mockTablesState),
+    validation: structuredClone(mockDataTemplate.validation),
+    summary: {
+      groups: mockTablesState.student_groups.length,
+      teachers: mockTablesState.teachers.length,
+      rooms: mockTablesState.rooms.length,
+      courses: mockTablesState.courses.length,
+      sections: mockTablesState.study_plans.length,
+      total_hours: mockDataTemplate.summary.total_hours,
+      locks: mockTablesState.teacher_locks.length,
+    },
+    has_result: mockDataTemplate.has_result,
+  };
+}
+
+function mockRequest(path, init = {}) {
   const json = (body, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   if (path === '/api/upload') return json(mockUploadBody());
+  if (path === '/api/jobs' && init.method === 'POST') return json({ job_id: 'mock' }, 201);
+  if (path === '/api/data/schema') return json(mockDataTemplate.schema);
+  if (path.endsWith('/export.xlsx')) return new Response(new Blob(['PK\x03\x04mock-xlsx']), { status: 200 });
+  if (path.startsWith('/api/data/') && init.method === 'PUT') {
+    const table = decodeURIComponent(path.split('/').pop());
+    const payload = JSON.parse(init.body || '{}');
+    if (!mockTablesState) mockTablesState = structuredClone(mockDataTemplate.tables);
+    mockTablesState[table] = Array.isArray(payload.rows) ? payload.rows : [];
+    const { tables, validation, summary } = mockDataBody();
+    return json({ tables, validation, summary });
+  }
+  if (path.startsWith('/api/data/')) return json(mockDataBody());
   if (path.startsWith('/api/solve/')) return json({ status: 'queued' }, 202);
   if (path.startsWith('/api/result/')) return json(mockResult);
   return new Response(new Blob(['%PDF-1.4 mock']), { status: 200 });
@@ -114,7 +152,7 @@ async function failure(res) {
 }
 
 async function request(path, init = {}, retried = false) {
-  if (isMock()) return mockRequest(path);
+  if (isMock()) return mockRequest(path, init);
   const headers = new Headers(init.headers || {});
   const code = sessionStorage.getItem('accessCode');
   if (code) headers.set('X-Access-Code', code);
@@ -148,6 +186,30 @@ export function startSolve(jobId) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ time_limit_sec: 60 }),
   });
+}
+
+export function getDataSchema() {
+  return apiFetch('/api/data/schema');
+}
+
+export function createEmptyJob() {
+  return apiFetch('/api/jobs', { method: 'POST' });
+}
+
+export function getJobData(jobId) {
+  return apiFetch(`/api/data/${encodeURIComponent(jobId)}`);
+}
+
+export function saveJobTable(jobId, table, rows) {
+  return apiFetch(`/api/data/${encodeURIComponent(jobId)}/${encodeURIComponent(table)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rows }),
+  });
+}
+
+export function exportJobExcel(jobId) {
+  return downloadFile(`/api/data/${encodeURIComponent(jobId)}/export.xlsx`, 'timetable-data.xlsx');
 }
 
 // Polls /api/result/:id every intervalMs until a terminal status. Retries transient 5xx/network errors.

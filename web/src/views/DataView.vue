@@ -1,0 +1,675 @@
+<script setup>
+import { ref, computed, watch, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
+import {
+  isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob,
+  getDataSchema, getJobData, saveJobTable, createEmptyJob, exportJobExcel, startSolve,
+} from '../api.js';
+import { goTo } from '../nav.js';
+import { TABLE_ORDER, tableLabel, findReferences, rowSummary } from '../dataRules.js';
+import IssueList from '../components/IssueList.vue';
+import DataRowDialog from '../components/DataRowDialog.vue';
+import DataDeleteDialog from '../components/DataDeleteDialog.vue';
+
+const props = defineProps({ id: { type: String, default: '' } });
+const router = useRouter();
+
+const RULES_TAB = 'rules';
+const BUSY_SOLVE_MSG = 'ระบบกำลังจัดตารางอยู่ กรุณารอให้จัดตารางเสร็จก่อนแก้ไขข้อมูล';
+
+const activeId = ref('');
+const schema = ref(null);
+const tables = ref({});
+const validation = ref({ ok: true, errors: [], warnings: [] });
+const hadResult = ref(false);
+const staleResult = ref(false);
+const activeTab = ref(TABLE_ORDER[0]);
+const search = ref('');
+const onlyProblems = ref(false);
+
+const loading = ref(false);
+const creating = ref(false);
+const exporting = ref(false);
+const solving = ref(false);
+const saving = ref(false);
+const expiredNote = ref(false);
+const pageError = ref('');
+
+// Dialog states
+const rowDialogOpen = ref(false);
+const editIndex = ref(-1);
+const editInitial = ref(null);
+const rowDialogError = ref('');
+
+const deleteDialogOpen = ref(false);
+const deleteIndex = ref(-1);
+const deleteRefs = ref([]);
+const deleteError = ref('');
+
+const uploadTo = computed(() => ({ path: '/upload', query: isMock() ? { mock: '1' } : {} }));
+const allIssues = computed(() => [...(validation.value?.errors || []), ...(validation.value?.warnings || [])]);
+const errorCount = computed(() => validation.value?.errors?.length || 0);
+const warningCount = computed(() => validation.value?.warnings?.length || 0);
+
+const generalIssues = computed(() =>
+  allIssues.value.filter((i) => !TABLE_ORDER.includes(i.table)),
+);
+
+const issuesByTable = computed(() => {
+  const map = {};
+  for (const t of TABLE_ORDER) map[t] = { errors: 0, warnings: 0, tableIssues: [], byRow: {} };
+  for (const issue of allIssues.value) {
+    const bucket = map[issue.table];
+    if (!bucket) continue;
+    if (issue.level === 'error') bucket.errors += 1;
+    else bucket.warnings += 1;
+    const rowCount = tables.value?.[issue.table]?.length || 0;
+    if (issue.row && issue.row >= 2 && issue.row <= rowCount + 1) {
+      if (!bucket.byRow[issue.row]) bucket.byRow[issue.row] = [];
+      bucket.byRow[issue.row].push(issue);
+    } else {
+      bucket.tableIssues.push(issue);
+    }
+  }
+  return map;
+});
+
+const currentSchema = computed(() => (activeTab.value === RULES_TAB ? null : schema.value?.[activeTab.value] || null));
+const currentLabel = computed(() => tableLabel(activeTab.value, schema.value));
+const currentRows = computed(() => (activeTab.value === RULES_TAB ? [] : tables.value?.[activeTab.value] || []));
+const currentBucket = computed(() => issuesByTable.value[activeTab.value] || { errors: 0, warnings: 0, tableIssues: [], byRow: {} });
+const problemRowCount = computed(() => Object.keys(currentBucket.value.byRow).length);
+
+const filteredRows = computed(() => {
+  const q = search.value.trim().toLowerCase();
+  const cols = currentSchema.value?.columns || [];
+  const byRow = currentBucket.value.byRow;
+  const out = [];
+  currentRows.value.forEach((row, index) => {
+    const rowNum = index + 2;
+    const rowIssues = byRow[rowNum] || [];
+    if (onlyProblems.value && rowIssues.length === 0) return;
+    if (q) {
+      const hay = cols.map((c) => String(row?.[c.name] ?? '')).join(' ').toLowerCase();
+      if (!hay.includes(q)) return;
+    }
+    const level = rowIssues.some((i) => i.level === 'error') ? 'error' : rowIssues.length ? 'warning' : '';
+    out.push({ row, index, rowNum, issues: rowIssues, level });
+  });
+  return out;
+});
+
+const canSolve = computed(() => !!activeId.value && validation.value?.ok !== false && !saving.value && !solving.value && !loading.value);
+
+async function load(targetId) {
+  pageError.value = '';
+  expiredNote.value = false;
+  staleResult.value = false;
+  hadResult.value = false;
+  activeId.value = targetId || '';
+  if (!activeId.value) return;
+
+  loading.value = true;
+  try {
+    const [sc, data] = await Promise.all([
+      schema.value ? Promise.resolve(schema.value) : getDataSchema(),
+      getJobData(activeId.value),
+    ]);
+    schema.value = sc;
+    tables.value = data.tables || {};
+    validation.value = data.validation || { ok: true, errors: [], warnings: [] };
+    hadResult.value = Boolean(data.has_result);
+    setLastJob(activeId.value);
+  } catch (err) {
+    if (isLostJob(err)) {
+      forgetLastJob();
+      activeId.value = '';
+      expiredNote.value = true;
+    } else {
+      pageError.value = err.message;
+    }
+  } finally {
+    loading.value = false;
+  }
+}
+
+function selectTab(tab) {
+  activeTab.value = tab;
+  search.value = '';
+  onlyProblems.value = false;
+}
+
+function openAdd() {
+  editIndex.value = -1;
+  editInitial.value = null;
+  rowDialogError.value = '';
+  rowDialogOpen.value = true;
+}
+
+function openEdit(index) {
+  editIndex.value = index;
+  editInitial.value = currentRows.value[index];
+  rowDialogError.value = '';
+  rowDialogOpen.value = true;
+}
+
+function openDelete(index) {
+  deleteIndex.value = index;
+  deleteError.value = '';
+  deleteRefs.value = findReferences(activeTab.value, currentRows.value[index], schema.value, tables.value);
+  deleteDialogOpen.value = true;
+}
+
+async function persistRows(table, nextRows) {
+  saving.value = true;
+  try {
+    const res = await saveJobTable(activeId.value, table, nextRows);
+    tables.value = res.tables || { ...tables.value, [table]: nextRows };
+    validation.value = res.validation || { ok: true, errors: [], warnings: [] };
+    if (hadResult.value) staleResult.value = true;
+    return true;
+  } catch (err) {
+    if (isLostJob(err)) {
+      forgetLastJob();
+      activeId.value = '';
+      expiredNote.value = true;
+      rowDialogOpen.value = false;
+      deleteDialogOpen.value = false;
+      return false;
+    }
+    throw err;
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function onSaveRow(normalizedRow) {
+  rowDialogError.value = '';
+  const next = [...currentRows.value];
+  if (editIndex.value >= 0) next[editIndex.value] = normalizedRow;
+  else next.push(normalizedRow);
+  try {
+    const ok = await persistRows(activeTab.value, next);
+    if (ok) rowDialogOpen.value = false;
+  } catch (err) {
+    rowDialogError.value = err.status === 409 ? BUSY_SOLVE_MSG : err.message;
+  }
+}
+
+async function onConfirmDelete() {
+  deleteError.value = '';
+  const next = currentRows.value.filter((_, idx) => idx !== deleteIndex.value);
+  try {
+    const ok = await persistRows(activeTab.value, next);
+    if (ok) deleteDialogOpen.value = false;
+  } catch (err) {
+    deleteError.value = err.status === 409 ? BUSY_SOLVE_MSG : err.message;
+  }
+}
+
+function onJumpTab(table) {
+  deleteDialogOpen.value = false;
+  selectTab(table);
+}
+
+async function onCreateEmpty() {
+  creating.value = true;
+  pageError.value = '';
+  try {
+    const res = await createEmptyJob();
+    setLastJob(res.job_id);
+    goTo(router, `/jobs/${res.job_id}/data`);
+  } catch (err) {
+    pageError.value = err.message;
+  } finally {
+    creating.value = false;
+  }
+}
+
+async function onExportExcel() {
+  exporting.value = true;
+  pageError.value = '';
+  try {
+    await exportJobExcel(activeId.value);
+  } catch (err) {
+    if (isLostJob(err)) {
+      forgetLastJob();
+      activeId.value = '';
+      expiredNote.value = true;
+    } else {
+      pageError.value = err.message;
+    }
+  } finally {
+    exporting.value = false;
+  }
+}
+
+async function onSolve() {
+  solving.value = true;
+  pageError.value = '';
+  try {
+    await startSolve(activeId.value);
+    goTo(router, `/jobs/${activeId.value}/dashboard`);
+  } catch (err) {
+    if (err.status === 409) {
+      goTo(router, `/jobs/${activeId.value}/dashboard`);
+      return;
+    }
+    if (isLostJob(err)) {
+      forgetLastJob();
+      activeId.value = '';
+      expiredNote.value = true;
+    } else {
+      pageError.value = err.message;
+    }
+  } finally {
+    solving.value = false;
+  }
+}
+
+onMounted(() => {
+  const initial = props.id || syncLastJob() || (isMock() ? 'mock' : '');
+  load(initial);
+});
+watch(
+  () => props.id,
+  (nextId) => {
+    const target = nextId || syncLastJob() || (isMock() ? 'mock' : '');
+    if (target !== activeId.value) load(target);
+  },
+);
+</script>
+
+<template>
+  <div class="space-y-5">
+    <header class="space-y-2">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 class="text-2xl font-bold leading-[1.35] text-text-primary">ข้อมูลสำหรับจัดตาราง</h1>
+          <p v-if="activeId && !loading" class="mt-0.5 text-sm font-semibold" :class="errorCount ? 'text-error' : 'text-success'">
+            <template v-if="errorCount">
+              พบข้อผิดพลาด {{ errorCount }} ข้อ<template v-if="warningCount"> · คำเตือน {{ warningCount }} ข้อ</template>
+            </template>
+            <template v-else-if="warningCount">
+              ผ่านการตรวจทั้งหมด พร้อมจัดตาราง (คำเตือน {{ warningCount }} ข้อ)
+            </template>
+            <template v-else>
+              ผ่านการตรวจทั้งหมด พร้อมจัดตาราง
+            </template>
+          </p>
+        </div>
+
+        <div v-if="activeId" class="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <button
+            type="button"
+            data-testid="export-excel-btn"
+            class="min-h-[44px] w-full rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary hover:bg-bg-subtle disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-auto"
+            :disabled="exporting || loading"
+            @click="onExportExcel"
+          >
+            {{ exporting ? 'กำลังสร้างไฟล์ Excel…' : 'ดาวน์โหลด Excel' }}
+          </button>
+          <button
+            type="button"
+            data-testid="data-solve-btn"
+            class="min-h-[44px] w-full rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-auto"
+            :disabled="!canSolve"
+            @click="onSolve"
+          >
+            {{ solving ? 'กำลังเริ่มจัดตาราง…' : 'ตรวจและจัดตาราง' }}
+          </button>
+        </div>
+      </div>
+
+      <p v-if="activeId" class="text-xs text-text-muted">
+        ข้อมูลในระบบเก็บชั่วคราว 24 ชั่วโมง แนะนำให้กด "ดาวน์โหลด Excel" เก็บไว้หลังแก้ไขเสร็จ
+      </p>
+    </header>
+
+    <p v-if="pageError" role="alert" class="rounded-ctrl border border-error-border bg-error-bg p-3 text-sm text-error">
+      {{ pageError }}
+    </p>
+
+    <div
+      v-if="staleResult && activeId"
+      role="status"
+      data-testid="stale-result-banner"
+      class="rounded-ctrl border border-warning-border border-l-4 border-l-warning bg-warning-bg px-4 py-3 text-sm"
+    >
+      <p class="font-bold text-warning">ข้อมูลเปลี่ยนแล้ว กรุณาจัดตารางใหม่</p>
+      <p class="mt-0.5 text-text-secondary">
+        ผลตารางสอนและไฟล์ PDF เดิมถูกล้างออกแล้ว เมื่อแก้ไขครบถ้วนให้กดปุ่ม "ตรวจและจัดตาราง"
+      </p>
+    </div>
+
+    <section
+      v-if="!activeId"
+      data-testid="data-empty"
+      class="flex flex-col items-center justify-center rounded-card border border-border bg-bg-surface px-6 py-12 text-center shadow-card"
+    >
+      <p v-if="expiredNote" class="mb-3 rounded-ctrl border border-warning-border bg-warning-bg px-3 py-1.5 text-sm text-warning">
+        งานเดิมหมดอายุแล้ว กรุณาอัปโหลดไฟล์ใหม่หรือเริ่มจากข้อมูลว่าง
+      </p>
+      <h2 class="text-xl font-bold text-text-primary">ยังไม่มีข้อมูลสำหรับจัดตารางในระบบ</h2>
+      <p class="mt-2 max-w-md text-sm text-text-secondary">
+        อัปโหลดไฟล์ข้อมูลวิทยาลัย (.zip หรือ .xlsx) เพื่อดูและแก้ไขทีละตาราง หรือเริ่มกรอกข้อมูลใหม่ตั้งแต่ต้น
+      </p>
+      <div class="mt-6 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
+        <RouterLink
+          :to="uploadTo"
+          class="inline-flex min-h-[48px] items-center justify-center rounded-ctrl bg-primary px-6 py-3 text-base font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          อัปโหลดไฟล์
+        </RouterLink>
+        <button
+          type="button"
+          data-testid="create-empty-btn"
+          class="inline-flex min-h-[48px] items-center justify-center rounded-ctrl border border-border-strong bg-bg-surface px-6 py-3 text-base font-semibold text-text-primary hover:bg-bg-subtle disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          :disabled="creating"
+          @click="onCreateEmpty"
+        >
+          {{ creating ? 'กำลังสร้างงานใหม่…' : 'เริ่มจากข้อมูลว่าง' }}
+        </button>
+      </div>
+    </section>
+
+    <p v-else-if="loading" class="rounded-card border border-border bg-bg-surface p-6 text-sm text-text-secondary shadow-card">
+      กำลังโหลดข้อมูล…
+    </p>
+
+    <template v-else-if="schema">
+      <IssueList v-if="generalIssues.length" :issues="generalIssues" />
+
+      <div class="space-y-1">
+        <p class="text-xs text-text-muted lg:hidden">เลื่อนซ้าย–ขวาเพื่อเลือกประเภทข้อมูล</p>
+        <div role="tablist" aria-label="ประเภทข้อมูล" class="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap">
+          <button
+            v-for="key in TABLE_ORDER"
+            :key="key"
+            role="tab"
+            type="button"
+            :data-testid="`tab-${key}`"
+            :aria-selected="activeTab === key"
+            class="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-ctrl border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            :class="activeTab === key ? 'border-primary bg-primary text-white' : 'border-border-strong bg-bg-surface text-text-secondary hover:bg-bg-subtle'"
+            @click="selectTab(key)"
+          >
+            <span>{{ tableLabel(key, schema) }}</span>
+            <span class="tabular-nums text-xs opacity-85">({{ (tables[key] || []).length }})</span>
+            <span
+              v-if="issuesByTable[key]?.errors"
+              class="rounded-pill bg-error px-1.5 py-0.5 text-[11px] font-bold leading-none text-white tabular-nums"
+              :aria-label="`ข้อผิดพลาด ${issuesByTable[key].errors} ข้อ`"
+            >
+              {{ issuesByTable[key].errors }}
+            </span>
+            <span
+              v-else-if="issuesByTable[key]?.warnings"
+              class="rounded-pill border border-warning-border bg-warning-bg px-1.5 py-0.5 text-[11px] font-bold leading-none text-warning tabular-nums"
+              :aria-label="`คำเตือน ${issuesByTable[key].warnings} ข้อ`"
+            >
+              {{ issuesByTable[key].warnings }}
+            </span>
+          </button>
+
+          <button
+            role="tab"
+            type="button"
+            data-testid="tab-rules"
+            :aria-selected="activeTab === RULES_TAB"
+            class="inline-flex min-h-[44px] shrink-0 items-center rounded-ctrl border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            :class="activeTab === RULES_TAB ? 'border-primary bg-primary text-white' : 'border-border-strong bg-bg-surface text-text-secondary hover:bg-bg-subtle'"
+            @click="selectTab(RULES_TAB)"
+          >
+            ช่วงเวลาและเงื่อนไข
+          </button>
+        </div>
+      </div>
+
+      <!-- Read-only tab: Time slots & scheduling rules -->
+      <div v-if="activeTab === RULES_TAB" data-testid="rules-panel" class="space-y-4">
+        <section class="rounded-card border border-border bg-bg-surface p-4 shadow-card">
+          <h2 class="text-lg font-bold text-text-primary">ช่วงเวลาเรียนและก้อนคาบ</h2>
+          <ul class="mt-2 list-disc space-y-1.5 pl-5 text-sm text-text-secondary">
+            <li>
+              เรียนวันจันทร์–ศุกร์ วันละ 8 คาบ (คาบละ 1 ชม. รวม 40 คาบ/สัปดาห์): เช้า คาบ 1–4 (08:00–12:00),
+              <strong class="text-text-primary">พักเที่ยง (12:00–13:00)</strong>, บ่าย คาบ 5–8 (13:00–17:00)
+            </li>
+            <li>
+              <strong class="text-text-primary">กิจกรรมเสริมหลักสูตร:</strong> จัดเฉพาะ
+              <strong class="text-text-primary">วันพุธ 14:00–16:00 (คาบ 6–7)</strong> เท่านั้น (ต้องมี 2 ชม.)
+            </li>
+            <li>
+              <strong class="text-text-primary">ก้อนคาบต่อเนื่อง:</strong> ทฤษฎี+ปฏิบัติเรียนติดกันเป็นก้อนเดียว ห้ามข้ามพักเที่ยง
+              (สูงสุด 4 ชม./ก้อน; ถ้า 5–8 ชม. ระบบแบ่งเป็น 5→3+2, 6→3+3, 7→4+3, 8→4+4 และวางคนละวัน; เกิน 8 ชม. ไม่รองรับ)
+            </li>
+          </ul>
+        </section>
+
+        <section class="rounded-card border border-border bg-bg-surface p-4 shadow-card">
+          <h2 class="text-lg font-bold text-text-primary">กฎบังคับ 6 ข้อ (ห้ามผิดเด็ดขาด)</h2>
+          <ol class="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-text-secondary">
+            <li>ทุกรายการสอนมีครูผู้สอน 1 คนตลอดสัปดาห์ (จากครูที่สอนวิชานั้นได้ หรือครูที่ล็อกไว้)</li>
+            <li>ทุกก้อนคาบใช้ห้องที่วิชานั้นอนุญาตและจุผู้เรียนได้เพียงพอ</li>
+            <li>ไม่มีคาบชน: ครู กลุ่มเรียน และห้อง ใช้ได้ไม่เกิน 1 คาบต่อช่วงเวลา</li>
+            <li>ทุกรายการสอนได้ชั่วโมงเรียนครบตามแผนพอดี</li>
+            <li>วิชากิจกรรมอยู่เฉพาะวันพุธ คาบ 6–7 ในพื้นที่กิจกรรมของกลุ่ม</li>
+            <li>กลุ่มที่มีวิชากิจกรรมห้ามเรียนวิชาอื่นในวันพุธ คาบ 6–7 (กลุ่มที่ไม่มีกิจกรรมเรียนได้ปกติ)</li>
+          </ol>
+        </section>
+
+        <section class="rounded-card border border-border bg-bg-surface p-4 shadow-card">
+          <h2 class="text-lg font-bold text-text-primary">เป้าหมายรอง 3 ข้อ (ระบบพยายามจัดให้สมดุลที่สุด เรียงตามความสำคัญ)</h2>
+          <ol class="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-text-secondary">
+            <li>เกลี่ยชั่วโมงสอนรายสัปดาห์ของครูในแต่ละแผนกให้ใกล้เคียงค่าเฉลี่ยแผนก</li>
+            <li>กระจายชั่วโมงเรียนรายวันของแต่ละกลุ่มให้สม่ำเสมอตลอดสัปดาห์</li>
+            <li>ลดช่วงว่างคั่นกลางวันของครูผู้สอน</li>
+          </ol>
+        </section>
+      </div>
+
+      <!-- Editable data table tab -->
+      <div v-else-if="currentSchema" class="space-y-4">
+        <details
+          v-if="(currentSchema.rules && currentSchema.rules.length) || (currentSchema.key && currentSchema.key.length)"
+          open
+          data-testid="table-rules-box"
+          class="rounded-card border border-info-border bg-info-bg/60 px-4 py-3 text-sm"
+        >
+          <summary class="cursor-pointer font-bold text-text-primary">
+            เงื่อนไขของตาราง{{ currentLabel }}
+            <span v-if="currentSchema.key?.length" class="font-normal text-text-secondary">
+              · คีย์หลักห้ามซ้ำ: {{ currentSchema.key.join(' + ') }}
+            </span>
+          </summary>
+          <ul v-if="currentSchema.rules?.length" class="mt-2 list-disc space-y-1 pl-5 text-text-secondary">
+            <li v-for="(rule, i) in currentSchema.rules" :key="i">{{ rule }}</li>
+          </ul>
+        </details>
+
+        <IssueList v-if="currentBucket.tableIssues.length" :issues="currentBucket.tableIssues" />
+
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              v-model="search"
+              type="search"
+              data-testid="table-search"
+              placeholder="ค้นหาในตารางนี้..."
+              aria-label="ค้นหาในตารางนี้"
+              class="min-h-[44px] w-full rounded-ctrl border border-border-strong bg-bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-64"
+            />
+            <button
+              v-if="problemRowCount > 0"
+              type="button"
+              data-testid="filter-problems-btn"
+              :aria-pressed="onlyProblems ? 'true' : 'false'"
+              class="min-h-[44px] rounded-ctrl border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              :class="onlyProblems ? 'border-error bg-error text-white' : 'border-error-border bg-error-bg text-error hover:bg-error-bg/80'"
+              @click="onlyProblems = !onlyProblems"
+            >
+              เฉพาะแถวที่มีปัญหา ({{ problemRowCount }})
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 sm:justify-end">
+            <span class="text-xs text-text-muted tabular-nums">
+              แสดง {{ filteredRows.length }} จาก {{ currentRows.length }} แถว
+            </span>
+            <button
+              type="button"
+              data-testid="add-row-btn"
+              class="min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              @click="openAdd"
+            >
+              + เพิ่มแถว
+            </button>
+          </div>
+        </div>
+
+        <p v-if="currentRows.length" class="text-xs text-text-muted md:hidden">เลื่อนซ้าย–ขวาเพื่อดูคอลัมน์ทั้งหมด</p>
+
+        <div class="overflow-x-auto rounded-card border border-border bg-bg-surface shadow-card">
+          <div v-if="currentRows.length === 0" class="px-6 py-10 text-center">
+            <p class="text-sm text-text-secondary">ยังไม่มีข้อมูลในตาราง "{{ currentLabel }}"</p>
+            <button
+              type="button"
+              class="mt-3 min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              @click="openAdd"
+            >
+              + เพิ่มรายการแรก
+            </button>
+          </div>
+
+          <div v-else-if="filteredRows.length === 0" class="px-6 py-10 text-center">
+            <p class="text-sm text-text-secondary">
+              {{ search.trim() ? `ไม่พบแถวที่ตรงกับ "${search.trim()}"` : 'ไม่พบแถวที่มีปัญหาในตารางนี้' }}
+            </p>
+            <button
+              type="button"
+              class="mt-3 min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary hover:bg-bg-subtle"
+              @click="search = ''; onlyProblems = false"
+            >
+              ล้างคำค้น
+            </button>
+          </div>
+
+          <table v-else class="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-border bg-bg-subtle text-text-secondary">
+                <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">แถว</th>
+                <th
+                  v-for="col in currentSchema.columns"
+                  :key="col.name"
+                  scope="col"
+                  class="whitespace-nowrap px-3 py-2.5 font-semibold"
+                >
+                  {{ col.name }}
+                </th>
+                <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border">
+              <template v-for="item in filteredRows" :key="item.index">
+                <tr
+                  :data-testid="`data-row-${item.rowNum}`"
+                  :class="item.level === 'error' ? 'border-l-4 border-l-error bg-error-bg/70' : item.level === 'warning' ? 'border-l-4 border-l-warning bg-warning-bg/70' : 'hover:bg-bg-subtle/50'"
+                >
+                  <td class="whitespace-nowrap px-3 py-2.5 align-top font-semibold tabular-nums text-text-secondary">
+                    <div class="flex items-center gap-1.5">
+                      <span>{{ item.rowNum }}</span>
+                      <span
+                        v-if="item.level === 'error'"
+                        class="rounded-pill bg-error px-1.5 py-0.5 text-[11px] font-bold text-white"
+                      >
+                        ต้องแก้
+                      </span>
+                      <span
+                        v-else-if="item.level === 'warning'"
+                        class="rounded-pill border border-warning-border bg-warning-bg px-1.5 py-0.5 text-[11px] font-bold text-warning"
+                      >
+                        คำเตือน
+                      </span>
+                    </div>
+                  </td>
+                  <td
+                    v-for="col in currentSchema.columns"
+                    :key="col.name"
+                    class="px-3 py-2.5 align-top text-text-primary"
+                    :class="col.type === 'int' ? 'tabular-nums' : ''"
+                  >
+                    {{ item.row[col.name] || '—' }}
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-2 text-right align-top">
+                    <div class="inline-flex gap-1.5">
+                      <button
+                        type="button"
+                        :data-testid="`edit-row-${item.rowNum}`"
+                        class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-primary hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[36px]"
+                        @click="openEdit(item.index)"
+                      >
+                        แก้ไข
+                      </button>
+                      <button
+                        type="button"
+                        :data-testid="`delete-row-${item.rowNum}`"
+                        class="min-h-[44px] rounded-ctrl border border-error-border bg-bg-surface px-3 py-1.5 text-xs font-semibold text-error hover:bg-error-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[36px]"
+                        @click="openDelete(item.index)"
+                      >
+                        ลบ
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <tr
+                  v-if="item.issues.length"
+                  :data-testid="`row-issues-${item.rowNum}`"
+                  :class="item.level === 'error' ? 'border-l-4 border-l-error bg-error-bg/40' : 'border-l-4 border-l-warning bg-warning-bg/40'"
+                >
+                  <td :colspan="currentSchema.columns.length + 2" class="px-3 py-2 text-xs">
+                    <ul class="space-y-1">
+                      <li v-for="(iss, idx) in item.issues" :key="idx">
+                        <strong :class="iss.level === 'error' ? 'text-error' : 'text-warning'">
+                          {{ iss.level === 'error' ? 'ต้องแก้:' : 'คำเตือน:' }}
+                        </strong>
+                        <span class="ml-1 text-text-primary">{{ iss.message }}</span>
+                      </li>
+                    </ul>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </template>
+
+    <DataRowDialog
+      :open="rowDialogOpen"
+      :table-label="currentLabel"
+      :table-schema="currentSchema"
+      :schema="schema || {}"
+      :all-tables="tables"
+      :existing-rows="currentRows"
+      :edit-index="editIndex"
+      :initial-row="editInitial"
+      :saving="saving"
+      :server-error="rowDialogError"
+      @close="rowDialogOpen = false"
+      @save="onSaveRow"
+    />
+
+    <DataDeleteDialog
+      :open="deleteDialogOpen"
+      :row-num="deleteIndex + 2"
+      :summary="deleteIndex >= 0 ? rowSummary(currentRows[deleteIndex], currentSchema) : ''"
+      :table-label="currentLabel"
+      :references="deleteRefs"
+      :saving="saving"
+      :server-error="deleteError"
+      @close="deleteDialogOpen = false"
+      @confirm="onConfirmDelete"
+      @jump="onJumpTab"
+    />
+  </div>
+</template>

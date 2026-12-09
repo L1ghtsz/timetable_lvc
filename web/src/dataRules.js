@@ -1,0 +1,139 @@
+export const TABLE_ORDER = [
+  'student_groups',
+  'teachers',
+  'rooms',
+  'courses',
+  'study_plans',
+  'teacher_courses',
+  'course_rooms',
+  'teacher_locks',
+  'settings',
+];
+
+export const TABLE_LABELS = {
+  student_groups: 'กลุ่มเรียน',
+  teachers: 'ครู',
+  rooms: 'ห้อง',
+  courses: 'รายวิชา',
+  study_plans: 'แผนการเรียน',
+  teacher_courses: 'วิชาที่ครูสอนได้',
+  course_rooms: 'ห้องที่วิชาใช้ได้',
+  teacher_locks: 'การล็อกครู',
+  settings: 'ตั้งค่า',
+};
+
+export function tableLabel(table, schema) {
+  return schema?.[table]?.label || TABLE_LABELS[table] || table;
+}
+
+export function refForColumn(tableSchema, colName) {
+  return (tableSchema?.refs || []).find((r) => r.column === colName) || null;
+}
+
+export function normalizeRow(row, columns = []) {
+  const out = {};
+  for (const col of columns) {
+    out[col.name] = String(row?.[col.name] ?? '').trim();
+  }
+  for (const [k, v] of Object.entries(row || {})) {
+    if (!(k in out)) out[k] = String(v ?? '').trim();
+  }
+  return out;
+}
+
+// Validates required fields, int/enum types, and unique composite key before sending PUT.
+export function validateRow(row, tableSchema, existingRows = [], editIndex = -1) {
+  const fieldErrors = {};
+  const columns = tableSchema?.columns || [];
+
+  for (const col of columns) {
+    const val = String(row?.[col.name] ?? '').trim();
+    const isSelect = Boolean(refForColumn(tableSchema, col.name)) || col.type === 'enum';
+    if (col.required && !val) {
+      fieldErrors[col.name] = isSelect
+        ? `กรุณาเลือก "${col.name}"`
+        : `กรุณากรอก "${col.name}" ให้ครบ`;
+      continue;
+    }
+    if (!val) continue;
+    if (col.type === 'int' && !/^\d+$/.test(val)) {
+      fieldErrors[col.name] = `กรุณากรอก "${col.name}" เป็นตัวเลขจำนวนเต็ม`;
+    } else if (col.type === 'enum' && Array.isArray(col.options) && col.options.length && !col.options.includes(val)) {
+      fieldErrors[col.name] = `กรุณาเลือก "${col.name}" จากรายการที่กำหนด`;
+    }
+  }
+
+  const keyCols = tableSchema?.key || [];
+  if (keyCols.length) {
+    const parts = keyCols.map((k) => String(row?.[k] ?? '').trim());
+    if (parts.every((p) => p !== '')) {
+      const dupIdx = existingRows.findIndex((r, idx) => {
+        if (idx === editIndex) return false;
+        return keyCols.every((k, i) => String(r?.[k] ?? '').trim() === parts[i]);
+      });
+      if (dupIdx !== -1) {
+        const msg = `ข้อมูล "${parts.join(' / ')}" ซ้ำกับแถวที่ ${dupIdx + 2} กรุณาเปลี่ยนไม่ให้ซ้ำ`;
+        const firstKey = keyCols[0];
+        if (!fieldErrors[firstKey]) fieldErrors[firstKey] = msg;
+      }
+    }
+  }
+
+  return { ok: Object.keys(fieldErrors).length === 0, fieldErrors };
+}
+
+// Finds rows in other tables that reference `targetRow` via schema `refs`.
+export function findReferences(targetTable, targetRow, schema = {}, allTables = {}) {
+  const hits = [];
+  for (const table of TABLE_ORDER) {
+    if (table === targetTable) continue;
+    const refs = (schema?.[table]?.refs || []).filter((r) => r.table === targetTable);
+    if (!refs.length) continue;
+    const rows = allTables?.[table] || [];
+    const matchedRows = new Set();
+    for (const ref of refs) {
+      const targetVal = String(targetRow?.[ref.to] ?? '').trim();
+      if (!targetVal) continue;
+      rows.forEach((r, idx) => {
+        if (String(r?.[ref.column] ?? '').trim() === targetVal) {
+          matchedRows.add(idx + 2);
+        }
+      });
+    }
+    if (matchedRows.size) {
+      hits.push({
+        table,
+        label: tableLabel(table, schema),
+        rows: [...matchedRows].sort((a, b) => a - b),
+      });
+    }
+  }
+  return hits;
+}
+
+// Builds dropdown options ("code — name") for a column referencing another table.
+export function refOptions(ref, allTables = {}, schema = {}) {
+  const targetRows = allTables?.[ref.table] || [];
+  const targetCols = schema?.[ref.table]?.columns || [];
+  const nameCol =
+    targetCols.find((c) => c.name !== ref.to && /(ชื่อ|รายวิชา|สาขา)/.test(c.name))?.name ||
+    targetCols.find((c) => c.name !== ref.to && c.type === 'text')?.name ||
+    '';
+
+  const seen = new Set();
+  const options = [];
+  for (const r of targetRows) {
+    const value = String(r?.[ref.to] ?? '').trim();
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    const extra = nameCol ? String(r?.[nameCol] ?? '').trim() : '';
+    options.push({ value, label: extra && extra !== value ? `${value} — ${extra}` : value });
+  }
+  return { options, targetLabel: tableLabel(ref.table, schema) };
+}
+
+export function rowSummary(row, tableSchema) {
+  const cols = tableSchema?.key?.length ? tableSchema.key : (tableSchema?.columns || []).slice(0, 2).map((c) => c.name);
+  const parts = cols.map((k) => String(row?.[k] ?? '').trim()).filter(Boolean);
+  return parts.join(' / ') || 'แถวนี้';
+}

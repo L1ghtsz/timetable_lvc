@@ -61,4 +61,16 @@ describe('router home dashboard', () => {
     expect(nf.get('a').attributes('href')).toBe('/');
     w.unmount();
   });
+
+  it('routes /data to DataView empty state when no job exists', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    forgetLastJob();
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/data');
+    await router.isReady();
+    const w = mount(App, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(w.find('[data-testid="data-empty"]').exists()).toBe(true);
+    w.unmount();
+  });
 });

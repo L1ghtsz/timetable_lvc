@@ -33,6 +33,9 @@ describe('AppDrawer', () => {
     expect(aside.attributes('data-open')).toBe('false');
     expect(aside.classes()).toContain('max-lg:invisible');
     expect(w.find('[data-testid="nav-timetable-disabled"]').exists()).toBe(true);
+    const dataNav = w.get('[data-testid="nav-data"]');
+    expect(dataNav.text()).toBe('ข้อมูล');
+    expect(dataNav.attributes('href')).toBe('/data');
 
     // Open and close via backdrop
     await menuBtn.trigger('click');

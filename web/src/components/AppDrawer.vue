@@ -18,7 +18,9 @@ const linkTo = (path) => ({ path, query: isMock() ? { mock: '1' } : {} });
 
 const isDashboard = computed(() => route.name === 'home' || route.name === 'dashboard');
 const isUpload = computed(() => route.name === 'upload');
+const isData = computed(() => route.name === 'data' || route.name === 'data-home');
 const isTimetable = computed(() => route.name === 'timetable');
+const dataPath = computed(() => (activeJobId.value ? `/jobs/${activeJobId.value}/data` : '/data'));
 
 function close() {
   emit('close');
@@ -109,6 +111,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
         :class="isUpload ? 'bg-primary-soft font-semibold text-primary' : 'text-text-secondary hover:bg-bg-subtle hover:text-text-primary'"
       >
         อัปโหลดและจัดตาราง
+      </RouterLink>
+
+      <RouterLink
+        :to="linkTo(dataPath)"
+        data-testid="nav-data"
+        :aria-current="isData ? 'page' : undefined"
+        class="flex min-h-[44px] items-center rounded-ctrl px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        :class="isData ? 'bg-primary-soft font-semibold text-primary' : 'text-text-secondary hover:bg-bg-subtle hover:text-text-primary'"
+      >
+        ข้อมูล
       </RouterLink>
 
       <RouterLink
