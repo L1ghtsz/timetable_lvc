@@ -68,7 +68,7 @@ const rows = computed(() =>
       <table class="timetable w-full min-w-[58rem] border-separate border-spacing-0 text-sm">
         <colgroup>
           <col class="w-[5.5rem]" />
-          <col v-for="p in result.periods" :key="p.period ?? 'lunch'" :class="p.type === 'lunch' ? 'w-[3.5rem]' : ''" />
+          <col v-for="p in result.periods" :key="p.period ?? 'lunch'" :class="p.type === 'lunch' ? 'w-[4rem]' : ''" />
         </colgroup>
         <thead>
           <tr>

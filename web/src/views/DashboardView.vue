@@ -608,8 +608,8 @@ onUnmounted(() => poller?.stop());
     </section>
 
     <section v-if="activeId" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="หัวข้อข้อมูล">
-      <RouterLink v-for="card in summaryCards" :key="card.key" :to="card.key === 'total_hours' ? timetableLocation() : dataLocation(card.table)"
-        :data-testid="`card-${card.key}`" class="card-interactive rounded-card border border-border bg-surface p-4">
+      <RouterLink v-for="(card, i) in summaryCards" :key="card.key" :to="card.key === 'total_hours' ? timetableLocation() : dataLocation(card.table)"
+        :data-testid="`card-${card.key}`" class="card-interactive rounded-card border p-4" :class="i % 2 ? 'border-pink-border bg-pink-soft/50' : 'border-border bg-ink-soft/60'">
         <span class="text-xs font-medium text-text-secondary">{{ card.label }}</span>
         <span class="mt-1 block text-3xl font-bold tabular-nums text-text-primary">{{ card.value }}</span>
         <span class="mt-1 block text-xs text-text-muted">{{ card.key === 'total_hours' ? 'ชั่วโมง/สัปดาห์' : 'ดูและแก้ข้อมูล' }}</span>

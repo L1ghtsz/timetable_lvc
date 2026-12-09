@@ -63,6 +63,10 @@
   --color-ink-press: #124A7C;
   --color-ink-active: #C0306E;
   --color-ink-soft: #E4F0FA;
+  /* Light pink + light blue decoration (user, 2026-12-09) */
+  --color-pink-soft: #FCE7F1;
+  --color-pink-border: #F5C2D9;
+  --color-pink-text: #9D2A5E;
 
   --color-primary: var(--color-ink);
   --color-primary-hover: var(--color-ink-hover);
@@ -70,14 +74,14 @@
   --color-primary-border: var(--color-ink);
 
   /* Surfaces & Structural Borders */
-  --color-bg-page: #F5F6F8;
+  --color-bg-page: #F1F7FD;
   --color-surface: #FFFFFF;
   --color-bg-surface: #FFFFFF;
-  --color-bg-subtle: #EDF0F5;
+  --color-bg-subtle: #FBEAF3;
   /* Zebra stripe for long data rows (light navy tint); row hover must stay distinct from it. */
-  --color-zebra: #F1F6FC;
-  --color-row-hover: #E1E8F4;
-  --color-border: #DCE2EA;
+  --color-zebra: #F3F8FE;
+  --color-row-hover: #FDEEF5;
+  --color-border: #D9E5F2;
   --color-border-field: #8A94A6;
   --color-border-strong: #8A94A6;
 
@@ -113,9 +117,9 @@
   --color-info-border: #BAE6FD;
 
   /* Timetable Grid & Special Cells */
-  --color-lunch-bg: #EEF2F6;
-  --color-lunch-border: #CBD5E1;
-  --color-lunch-text: #475569;
+  --color-lunch-bg: #FCEEF5;
+  --color-lunch-border: #F5C2D9;
+  --color-lunch-text: #9D2A5E;
   --color-empty-cell: #FAFBFD;
 
   --color-block-bg: #FFFFFF;
@@ -331,8 +335,8 @@ h2 {
   transition: background-color 150ms ease-out, border-color 150ms ease-out, transform 150ms ease-out, box-shadow 150ms ease-out;
 }
 .card-interactive:hover:not(:disabled) {
-  background-color: var(--color-ink-soft);
-  border-color: var(--color-ink);
+  background-color: var(--color-pink-soft);
+  border-color: var(--color-pink-border);
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(15, 23, 54, 0.1);
 }
@@ -418,8 +422,8 @@ h2 {
   color: var(--color-text-muted);
 }
 .timetable .cell-lunch {
-  background: #E6EAF2;
-  color: var(--color-text-secondary);
+  background: var(--color-lunch-bg);
+  color: var(--color-lunch-text);
   vertical-align: middle;
   font-size: 12px;
   font-weight: 600;

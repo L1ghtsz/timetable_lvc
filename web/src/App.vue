@@ -37,7 +37,7 @@ async function closeDrawer() {
     <AppDrawer :open="drawerOpen" @close="closeDrawer" />
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 lg:px-6">
+      <header class="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-linear-to-r from-ink-soft via-surface to-pink-soft px-4 lg:px-6">
         <div class="flex min-w-0 items-center gap-3">
           <button
             ref="menuBtnRef"
