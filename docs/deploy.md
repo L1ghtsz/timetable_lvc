@@ -1,98 +1,86 @@
-# Cloud & Docker Deployment Guide (คู่มือการนำขึ้นระบบคลาวด์)
+# คู่มือการติดตั้งบน Windows และนำขึ้นระบบคลาวด์
 
-**Primary cloud target: Render** (via `render.yaml` Blueprint + multi-stage `Dockerfile` at the project root).  
-The Docker image builds the Vue 3 + Tailwind frontend (`node:26-bookworm-slim`) and runs the Express server (`server/index.js`, Node 26) + Python solver/PDF engine (`python:3.12-slim`, `engine.cli`) on `$PORT` (default `8000`).
+เอกสารนี้อธิบายวิธีเปิดใช้งานโปรแกรมบนเครื่อง Windows ในวิทยาลัย และวิธีนำระบบขึ้นออนไลน์บน **Render** (แนะนำ) หรือคลาวด์อื่น ๆ
 
-> **Important before deploying:**
-> - Never deploy or publish without explicit user approval.
-> - Keep **1 instance** (`numInstances: 1`), because active timetable jobs live in `$JOBS_DIR` (`/tmp/jobs`). If the container restarts, users see `"กรุณาอัปโหลดใหม่"` and re-upload their `.zip` or `.xlsx` file.
-> - **Docker build note:** Docker is not installed on this development machine (and should not be installed unasked). The `Dockerfile` was reviewed statically, and the **first real Docker build will happen on Render** after the user approves deployment.
+> **ข้อควรทราบก่อนนำขึ้นออนไลน์:**
+> - ให้ตั้งค่าจำนวนเซิร์ฟเวอร์เป็น **1 เครื่อง** (`numInstances: 1`) เพราะงานจัดตารางที่กำลังทำค้างไว้ถูกเก็บในโฟลเดอร์ชั่วคราว (`JOBS_DIR` เช่น `/tmp/jobs`) หากเซิร์ฟเวอร์รีสตาร์ตหรือพักการทำงาน ผู้ใช้จะเห็นข้อความ `"งานนี้หมดอายุหรือเซิร์ฟเวอร์เริ่มใหม่ กรุณาอัปโหลดใหม่"` และสามารถอัปโหลดไฟล์ `.zip` หรือ `.xlsx` ใหม่อีกครั้งได้ทันที
 
 ---
 
-## 1. Deploy to Render (Primary Target)
+## 1. นำขึ้นออนไลน์ด้วย Render (แนะนำ)
 
-### Which Render Plan Should We Pick?
-Checked live on `https://render.com/pricing` on **2026-12-09** (Web Services compute tiers; workspace Hobby plan is `$0/mo + compute`):
+### เลือกแพ็กเกจ Render แบบไหนดี?
+ตรวจสอบราคาและสเปกจาก `https://render.com/pricing` เมื่อวันที่ **2026-12-09**:
 
-| Render Compute Plan ID | Label | Price | CPU | RAM | Idle Behavior | Fit for This App |
+| แพ็กเกจ Render | ชื่อแพ็กเกจ | ราคา | CPU | RAM | การพักเครื่องเมื่อไม่มีคนใช้ | เหมาะกับใคร |
 |---|---|---|---|---|---|---|
-| `free` | Free | `$0/month` | Less than 1 CPU | `512 MB` | Spins down after 15 min idle (~1 min cold start; clears `/tmp/jobs`) | Good for free trials / testing; increase `SOLVER_TIME_LIMIT_SEC` if needed |
-| `0.5c-512mb` | Starter | `$7/month` | Less than 1 CPU (`0.5 CPU`) | `512 MB` | **Always-on** (no spin-down) | **Recommended budget production plan** if peak solver RAM fits safely below 512 MB |
-| `1c-2g` | Standard | `$25/month` | `1 CPU` | `2 GB` | **Always-on** (no spin-down) | **Recommended safe production plan** for full `1 CPU` speed and `2 GB` RAM headroom (> `1 vCPU / 1 GB` spec target) |
+| `free` | Free | `$0/เดือน` | น้อยกว่า 1 CPU | `512 MB` | พักเครื่องอัตโนมัติหลังไม่มีคนใช้ 15 นาที (เปิดรอบถัดไปรอ ~1 นาที และล้างงานชั่วคราว) | เหมาะสำหรับทดลองใช้ฟรี หากข้อมูลใหญ่ให้เพิ่มเวลา `SOLVER_TIME_LIMIT_SEC` |
+| `0.5c-512mb` | Starter | `$7/เดือน` | `0.5 CPU` | `512 MB` | **เปิดตลอดเวลา** (ไม่พักเครื่อง) | **คุ้มค่าสำหรับใช้งานจริงในวิทยาลัย** ถ้าข้อมูลตารางไม่เกิน 512 MB |
+| `1c-2g` | Standard | `$25/เดือน` | `1 CPU` | `2 GB` | **เปิดตลอดเวลา** (ไม่พักเครื่อง) | **แนะนำสำหรับวิทยาลัยขนาดใหญ่** ได้ความเร็ว 1 CPU เต็ม และ RAM 2 GB เหลือเฟือ |
 
-**Our recommendation:**
-- **For testing / one-off term scheduling:** Start on **`free` (`$0/month`)** (`render.yaml` defaults to `plan: free` so nothing is billed unexpectedly). Note that 15 minutes of inactivity stops the container and clears `/tmp/jobs`, and the fractional CPU may require raising `SOLVER_TIME_LIMIT_SEC` (e.g. `90`–`120`).
-- **For regular college use:** Use **`0.5c-512mb` (`$7/month`)** for always-on access if memory stays comfortably under 512 MB, or **`1c-2g` (`$25/month`)** for guaranteed `1 CPU / 2 GB RAM` speed and headroom.
+**คำแนะนำการเลือก:**
+- **ทดลองใช้งานหรือจัดตารางแค่ช่วงต้นเทอม:** ใช้ **`free` ($0/เดือน)** ได้เลย (ค่าเริ่มต้นใน `render.yaml` ตั้งเป็น `free` เพื่อไม่ให้เสียค่าใช้จ่ายโดยไม่ตั้งใจ)
+- **ใช้งานต่อเนื่องทั้งเทอม:** เลือก **`0.5c-512mb` ($7/เดือน)** หรือ **`1c-2g` ($25/เดือน)** เพื่อให้ครูเปิดเว็บได้ทันทีโดยไม่ต้องรอเครื่องตื่น
 
-### Step-by-Step Render Blueprint Deploy (`render.yaml`)
-`webapp-team/render.yaml` is configured for:
-- `runtime: docker` (`./Dockerfile`)
-- `numInstances: 1`
-- `healthCheckPath: /api/health`
-- Environment variables (`MAX_UPLOAD_MB=5`, `SOLVER_TIME_LIMIT_SEC=60`, `JOB_TTL_HOURS=24`, `JOBS_DIR=/tmp/jobs`, `ENGINE_PYTHON=python3`)
-- `APP_ACCESS_CODE` marked `sync: false` so you enter the passcode securely in the Render Dashboard (never committed to Git).
+### ขั้นตอนติดตั้งบน Render (ผ่าน `render.yaml`)
 
-Steps:
-1. *(After user approves)* Push the repository to GitHub or GitLab.
-2. Sign in to the [Render Dashboard](https://dashboard.render.com/), click **New + → Blueprint**, and select the repository.
-3. Render reads `render.yaml`:
-   - Choose a region (for Thailand, **Singapore** gives the lowest latency; you can uncomment `region: singapore` in `render.yaml` or choose it in the UI).
-   - When prompted for **`APP_ACCESS_CODE`**, enter a private passcode for staff (or leave blank to disable passcode protection).
-4. Click **Apply / Create Web Service**. Render builds the `Dockerfile` and checks `GET /api/health`.
-5. Once status is **Live**, open `https://<your-service>.onrender.com`:
-   - Verify `GET /api/health` returns `{"status":"ok","version":"2.0.0"}`.
-   - Test uploading `data/vocational_dataset_csv.zip` and downloading a Thai PDF.
-6. *(Optional)* Switch between `free`, `0.5c-512mb`, and `1c-2g` in `render.yaml` or Render **Settings → Instance Type**.
+1. เปิด GitHub ของโปรเจกต์ที่ `https://github.com/L1ghtsz/timetable_lvc` (หรือกด **Fork** คัดลอกไปไว้ในบัญชี GitHub ของวิทยาลัยเอง)
+2. เข้าสู่ระบบ [Render Dashboard](https://dashboard.render.com/) กดปุ่ม **New + → Blueprint** แล้วเลือก repo ที่ต้องการ
+3. เลือกโซนที่ตั้งเซิร์ฟเวอร์ใกล้ประเทศไทยที่สุดคือ **Singapore** (เลือกในหน้าตั้งค่าหรือเปิดใช้บรรทัด `region: singapore` ใน `render.yaml`)
+4. เมื่อระบบถามค่า **`APP_ACCESS_CODE`** ให้ตั้ง **รหัสผ่านเข้าหน้าเว็บสำหรับครูและฝ่ายวิชาการ** เพื่อป้องกันบุคคลภายนอกเข้ามาใช้งาน (หากไม่ต้องการล็อกรหัสผ่าน สามารถเว้นว่างไว้ได้ รหัสนี้จะไม่ถูกบันทึกลงใน Git)
+5. กด **Apply / Create Web Service** แล้วรอ Render สร้างระบบและตรวจสอบ `/api/health` ให้อัตโนมัติ
+6. เมื่อสถานะขึ้นว่า **Live** ให้เปิดลิงก์ `https://<ชื่อเว็บของคุณ>.onrender.com` ใช้งานได้เลย สามารถทดสอบความพร้อมได้ที่ `/api/health` (ควรแสดง `{"status":"ok","version":"2.0.0"}`) และลองอัปโหลดไฟล์ตัวอย่าง `data/vocational_dataset_csv.zip` เพื่อดาวน์โหลด PDF ภาษาไทย
+
+> หากต้องการปรับเปลี่ยนแพ็กเกจภายหลัง ให้เข้าไปที่ **Settings → Instance Type** ในหน้า Render หรือแก้ค่า `plan:` ใน `render.yaml`
 
 ---
 
-## 2. Environment Variables Reference
+## 2. ค่าตัวแปรระบบที่ปรับแต่งได้ (Environment Variables)
 
-| Variable | Default | Purpose |
+| ชื่อตัวแปร | ค่าเริ่มต้น | ความหมาย |
 |---|---|---|
-| `PORT` | `8000` | Port Express listens on (Render/Cloud Run inject this automatically) |
-| `APP_ACCESS_CODE` | *(empty)* | Optional passcode. If set, the UI prompts once and sends header `X-Access-Code` |
-| `MAX_UPLOAD_MB` | `5` | Max `.zip` or `.xlsx` upload size in MB |
-| `SOLVER_TIME_LIMIT_SEC` | `60` | Total solver pipeline budget in seconds |
-| `JOB_TTL_HOURS` | `24` | Hours before old jobs in `JOBS_DIR` are deleted |
-| `JOBS_DIR` | `/tmp/jobs` | Ephemeral directory for job folders (`%TEMP%\timetable-jobs` on Windows) |
-| `ENGINE_PYTHON` | `python3` | Python executable for `engine.cli` (`.venv\Scripts\python.exe` in `docs\start.bat`) |
+| `PORT` | `8000` | พอร์ตที่เว็บเซิร์ฟเวอร์เปิดรับการเชื่อมต่อ (Render/Cloud Run กำหนดให้อัตโนมัติ) |
+| `APP_ACCESS_CODE` | *(ว่าง)* | **รหัสผ่านเข้าหน้าเว็บสำหรับครู** ถ้าตั้งค่าไว้ หน้าเว็บจะถามรหัสผ่านก่อนใช้งาน |
+| `MAX_UPLOAD_MB` | `5` | ขนาดไฟล์ `.zip` หรือ `.xlsx` สูงสุดที่อัปโหลดได้ (หน่วย MB) |
+| `SOLVER_TIME_LIMIT_SEC` | `60` | เวลาสูงสุดในการคำนวณจัดตารางแต่ละครั้ง (วินาที) |
+| `JOB_TTL_HOURS` | `24` | จำนวนชั่วโมงที่เก็บไฟล์งานชั่วคราวก่อนลบทิ้งอัตโนมัติ |
+| `JOBS_DIR` | `/tmp/jobs` | โฟลเดอร์ชั่วคราวสำหรับเก็บงาน (บน Windows ใช้ `%TEMP%\timetable-jobs`) |
+| `ENGINE_PYTHON` | `python3` | ที่อยู่ของโปรแกรม Python สำหรับรันตัวคำนวณ (`docs\start.bat` ใช้ `.venv\Scripts\python.exe`) |
 
-Health check endpoint: `GET /api/health` → `{"status":"ok","version":"2.0.0"}`.
+จุดตรวจสุขภาพระบบ: `GET /api/health` → `{"status":"ok","version":"2.0.0"}`
 
 ---
 
-## 3. Local Setup & Docker Testing
+## 3. การใช้งานบนเครื่อง Windows และทดสอบด้วย Docker
 
-### Running Locally on Windows
-- Run `docs\setup.bat` once to set up `.venv`, Python packages, and `npm ci` in `server/` and `web/`.
-- Run `docs\start.bat` to build `web/dist` (if missing) and launch Express + Python engine at `http://localhost:8000`.
-- **PowerShell tip:** On Windows machines where PowerShell execution policy is `Restricted`, running `npm` in PowerShell hits `npm.ps1` and fails with `UnauthorizedAccess`. Use `npm.cmd` (for example `npm.cmd install`, `npm.cmd test`, `npm.cmd run build`) in PowerShell, or run `docs\setup.bat` / `docs\start.bat` in `cmd.exe`.
+### วิธีใช้งานบน Windows (สำหรับครูและฝ่ายวิชาการ)
+1. **ติดตั้งโปรแกรมพื้นฐาน (ทำครั้งแรกครั้งเดียว):** ติดตั้ง **Python 3.12** และ **Node.js (LTS)** ลงในเครื่อง
+2. **ตั้งค่าระบบ (ทำครั้งแรกครั้งเดียว):** ดับเบิลคลิกไฟล์ `docs\setup.bat` เพื่อสร้างสภาพแวดล้อม `.venv` และติดตั้งแพ็กเกจของระบบทั้งหมด
+3. **เปิดใช้งานทุกครั้ง:** ดับเบิลคลิกไฟล์ `docs\start.bat` ระบบจะเปิดหน้าเว็บที่ `http://localhost:8000` ให้อัตโนมัติ (เมื่อเลิกใช้งาน ให้ปิดหน้าต่างสีดำที่เปิดค้างไว้)
 
-### Testing with Docker (If Installed Later)
-Run from the `webapp-team/` project root:
+- **ทิปสำหรับ PowerShell:** บน Windows ที่ตั้งค่าความปลอดภัยของ PowerShell เป็น `Restricted` การพิมพ์ `npm` ตรง ๆ อาจขึ้นข้อความแจ้งเตือนสิทธิ์ (`npm.ps1` ถูกบล็อก) ให้พิมพ์ `npm.cmd` แทน (เช่น `npm.cmd install`, `npm.cmd test`, `npm.cmd run build`) หรือใช้งานผ่าน `cmd.exe` / ดับเบิลคลิกไฟล์ `.bat` แทนได้เลย
+
+### ทดสอบผ่าน Docker (สำหรับผู้ดูแลระบบไอที)
+รันคำสั่งจากโฟลเดอร์หลักของโปรเจกต์ (`timetable_lvc`):
 
 ```bash
 docker build -t timetable .
 docker run -p 8000:8000 timetable
 ```
 
-Or with Docker Compose and an optional access code:
+หรือเปิดผ่าน Docker Compose พร้อมกำหนดรหัสผ่านเข้าหน้าเว็บ:
 
 ```bash
 APP_ACCESS_CODE=my-school-code docker compose up --build
 ```
 
-Then verify `http://localhost:8000/api/health` returns `{"status":"ok","version":"2.0.0"}`.
+จากนั้นทดสอบเปิด `http://localhost:8000/api/health` (ควรได้ `{"status":"ok","version":"2.0.0"}`)
 
 ---
 
-## 4. Alternative Target: Google Cloud Run
+## 4. ทางเลือกอื่น: Google Cloud Run (สำหรับสายไอที)
 
-Requires the [Google Cloud CLI (`gcloud`)](https://cloud.google.com/sdk/docs/install) signed in to a billing-enabled project.
-
-Run from the `webapp-team/` project root:
+ต้องติดตั้งและเข้าสู่ระบบ [Google Cloud CLI (`gcloud`)](https://cloud.google.com/sdk/docs/install) ในโปรเจกต์ที่เปิด Billing แล้ว จากนั้นรันคำสั่งจากโฟลเดอร์หลักของโปรเจกต์ (`timetable_lvc`):
 
 ```bash
 gcloud run deploy timetable-app \
@@ -106,16 +94,14 @@ gcloud run deploy timetable-app \
   --set-env-vars "MAX_UPLOAD_MB=5,SOLVER_TIME_LIMIT_SEC=60,JOB_TTL_HOURS=24,JOBS_DIR=/tmp/jobs,ENGINE_PYTHON=python3,APP_ACCESS_CODE=YOUR_CODE_HERE"
 ```
 
-- `--max-instances 1` keeps all requests for a job on the same instance.
-- `--memory 1Gi --cpu 1` matches the `1 vCPU / 1 GB` spec target.
-- Cloud Run injects `PORT` automatically (usually `8080`), which `server/index.js` uses via `${PORT:-8000}`.
+- `--max-instances 1` เพื่อให้งานจัดตารางแต่ละครั้งอยู่บนเครื่องเดียวกันจนจบขั้นตอน
 
 ---
 
-## 5. Alternative Target: Hugging Face Spaces (Docker)
+## 5. ทางเลือกอื่น: Hugging Face Spaces (Docker)
 
-1. Create a new Space at [huggingface.co/new-space](https://huggingface.co/new-space) with **Space SDK: Docker → Blank** and **Hardware: CPU basic (2 vCPU · 16 GB)**.
-2. In the Space's `README.md` frontmatter on Hugging Face, set `app_port: 8000`:
+1. สร้าง Space ใหม่ที่ [huggingface.co/new-space](https://huggingface.co/new-space) เลือก **Space SDK: Docker → Blank** และ **Hardware: CPU basic (2 vCPU · 16 GB)**
+2. ใส่ค่า `app_port: 8000` ในส่วนหัว YAML ของไฟล์ `README.md` บน Hugging Face Space:
    ```yaml
    ---
    title: Auto Teaching Timetable
@@ -123,5 +109,4 @@ gcloud run deploy timetable-app \
    app_port: 8000
    ---
    ```
-3. Under **Settings → Variables and secrets**, add Secret `APP_ACCESS_CODE` (recommended for public Spaces) and optional variables (`MAX_UPLOAD_MB`, `SOLVER_TIME_LIMIT_SEC`, `JOB_TTL_HOURS`, `JOBS_DIR`).
-4. Push `Dockerfile`, `.dockerignore`, `engine/`, `server/`, `web/`, `data/`, and the Space `README.md` to the Space repo.
+3. เพิ่ม Secret ชื่อ `APP_ACCESS_CODE` ใน **Settings → Variables and secrets** (แนะนำสำหรับ Space สาธารณะ) และอัปโหลด `Dockerfile`, `.dockerignore`, `engine/`, `server/`, `web/`, `data/` ขึ้นไป

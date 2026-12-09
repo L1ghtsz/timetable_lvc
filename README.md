@@ -1,20 +1,31 @@
-# ระบบจัดตารางสอนอัตโนมัติ (วิทยาลัยอาชีวะ) – Vocational Timetable v2
+# ระบบจัดตารางสอนอัตโนมัติ (วิทยาลัยอาชีวะ)
 
-Team lead: **Hojun** (plans, assigns work, reviews, merges results)
+เว็บแอปพลิเคชันสำหรับช่วยครูและฝ่ายวิชาการจัดตารางสอนอัตโนมัติจากไฟล์ข้อมูลของวิทยาลัย ตรวจหาข้อมูลผิดพลาดล่วงหน้า จัดตารางไม่ให้ครูหรือห้องเรียนชนกัน และส่งออกเป็นไฟล์ PDF ภาษาไทยพร้อมพิมพ์
 
-| Folder | Owner | What goes here |
-|---|---|---|
-| `engine/` | JARVIS | Python 3.12 solver pipeline (Heuristic → CP-SAT → GA), validator, PDF & template exporter |
-| `server/` | DUMe | Node.js 26 + Express 4 API server, job store, static `web/dist/` hosting |
-| `web/` | FRIDAY | Vue 3 + Vite + Tailwind CSS v4 frontend & dashboard |
-| `design/` | KAREN | UI design, dashboard spec, PDF layout, colors, fonts, screen text |
-| `qa/` | EDITH | Independent v2 timetable checker, test datasets, test plans, e2e tests |
-| `docs/` | DUMe | `setup.bat`, `start.bat`, `deploy.md`, specs/plans, user guide |
-| `data/` | Everyone | Reference vocational dataset (`vocational_dataset_csv/` and `.zip`) |
-| `archive/v1/` | Archive | Original v1 FastAPI + plain HTML implementation |
+## วิธีใช้งาน (4 ขั้นตอน)
 
-## Quick Start (Windows)
-1. Run `docs\setup.bat` (sets up `.venv` + Python packages and `npm ci` in `server/` and `web/`).
-2. Run `docs\start.bat` (builds `web/dist` if needed, starts Express + Python engine on `http://localhost:8000`).
+1. **โหลดแม่แบบ** — ดาวน์โหลดไฟล์แม่แบบ Excel (`.xlsx`) หรือไฟล์ตัวอย่าง (`.zip`) จากหน้าเว็บเพื่อเตรียมข้อมูลรายวิชา ครู ห้องเรียน และกลุ่มเรียน
+2. **อัปโหลดไฟล์ข้อมูล** — อัปโหลดไฟล์ `.zip` หรือ `.xlsx` ระบบจะตรวจสอบความถูกต้องและแจ้งเตือนจุดที่ต้องแก้ไขให้ทันที
+3. **กดจัดตาราง** — กดปุ่มเริ่มจัดตาราง ระบบจะคำนวณตารางสอนที่ครูและห้องเรียนไม่ชนกันให้อัตโนมัติ
+4. **ดูแดชบอร์ดและโหลด PDF** — ตรวจสอบภาพรวมตารางสอนบนหน้าเว็บ และดาวน์โหลดไฟล์ PDF แยกตามกลุ่มเรียน ครูผู้สอน หรือห้องเรียน
 
-See [docs/deploy.md](docs/deploy.md) for Render Blueprint (`render.yaml`) and Docker deployment details.
+## เริ่มใช้งานบนเครื่อง Windows (Quick Start)
+
+1. **ติดตั้งโปรแกรมพื้นฐาน (ทำครั้งแรกครั้งเดียว)** — ติดตั้ง **Python 3.12** และ **Node.js (LTS)** ลงในเครื่อง
+2. **ตั้งค่าระบบ (ทำครั้งแรกครั้งเดียว)** — ดับเบิลคลิกไฟล์ `docs\setup.bat` เพื่อสร้างสภาพแวดล้อมและติดตั้งส่วนประกอบที่จำเป็น
+3. **เปิดใช้งานทุกครั้ง** — ดับเบิลคลิกไฟล์ `docs\start.bat` รอสักครู่ เบราว์เซอร์จะเปิดหน้าเว็บ `http://localhost:8000` ให้อัตโนมัติ (เมื่อเลิกใช้งาน ให้ปิดหน้าต่างสีดำที่เปิดค้างไว้)
+
+> ต้องการนำขึ้นระบบออนไลน์ (เช่น Render) ดูขั้นตอนภาษาไทยแบบละเอียดได้ที่ [docs/deploy.md](docs/deploy.md)
+
+## โครงสร้างโฟลเดอร์ในโปรเจกต์
+
+| โฟลเดอร์ | หน้าที่ |
+|---|---|
+| `engine/` | ระบบตรวจสอบข้อมูล คำนวณตารางสอน และสร้างไฟล์ PDF (Python 3.12) |
+| `server/` | เว็บเซิร์ฟเวอร์ API และจัดการงานจัดตาราง (Node.js 26 + Express 4) |
+| `web/` | หน้าเว็บสำหรับอัปโหลด ดูแดชบอร์ด และดาวน์โหลดผลลัพธ์ (Vue 3 + Tailwind CSS) |
+| `design/` | เอกสารออกแบบหน้าจอ แดชบอร์ด และรูปแบบ PDF |
+| `qa/` | ชุดทดสอบและตัวตรวจความถูกต้องของตารางสอน |
+| `docs/` | สคริปต์ติดตั้ง/เปิดใช้งาน (`setup.bat`, `start.bat`) คู่มือ deploy และเอกสารระบบ |
+| `data/` | ชุดข้อมูลตัวอย่างของวิทยาลัยอาชีวะ (`vocational_dataset_csv/` และ `.zip`) |
+| `archive/v1/` | โค้ดเวอร์ชัน 1 เดิม (เก็บไว้สำหรับอ้างอิง) |
