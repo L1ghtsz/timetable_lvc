@@ -256,4 +256,45 @@ describe('DashboardView home hub', () => {
     expect(wrapper.find('[data-testid="whole-job-note"]').exists()).toBe(false);
     wrapper.unmount();
   });
+
+  it('limits lookup groups, teachers, and rooms to the active home filter and resets out-of-filter keys', async () => {
+    const groupIds = Object.keys(mock.groups);
+    const groups = groupIds.map((id, i) => ({
+      'รหัสกลุ่มเรียน': id,
+      'สาขาวิชา': i === 0 ? 'ช่างยนต์' : 'ช่างไฟฟ้า',
+      'ชั้นปี ปวช.': i === 0 ? '1' : '3',
+    }));
+    const tables = { ...mockData.tables, student_groups: groups };
+    const { wrapper } = await mountDashboard(mock, `?f_dept=ช่างยนต์&f_level=1&view=group&key=${groupIds[1]}`, tables);
+    const groupSelect = wrapper.get('[aria-label="เลือกรายการดูข้อมูล"]');
+    expect(groupSelect.findAll('option').map((opt) => opt.element.value)).toEqual([groupIds[0]]);
+    expect(groupSelect.element.value).toBe(groupIds[0]);
+
+    const filtered = mock.entries.filter((entry) => entry.group_id === groupIds[0]);
+    const expectedTeachers = new Set(filtered.map((entry) => entry.teacher_id));
+    await wrapper.get('[aria-label="ประเภทข้อมูล"] button:nth-child(3)').trigger('click');
+    await flushPromises();
+    expect(new Set(groupSelect.findAll('option').map((opt) => opt.element.value))).toEqual(expectedTeachers);
+
+    const expectedRooms = new Set(filtered.map((entry) => entry.room_id));
+    await wrapper.get('[aria-label="ประเภทข้อมูล"] button:nth-child(2)').trigger('click');
+    await flushPromises();
+    expect(new Set(groupSelect.findAll('option').map((opt) => opt.element.value))).toEqual(expectedRooms);
+    wrapper.unmount();
+  });
+
+  it('shows the empty filter state when matching groups have no scheduled entries', async () => {
+    const sample = structuredClone(mock);
+    const groupIds = Object.keys(sample.groups);
+    sample.entries = sample.entries.filter((entry) => entry.group_id !== groupIds[0]);
+    const groups = groupIds.map((id, i) => ({
+      'รหัสกลุ่มเรียน': id,
+      'สาขาวิชา': i === 0 ? 'ช่างยนต์' : 'ช่างไฟฟ้า',
+      'ชั้นปี ปวช.': '1',
+    }));
+    const { wrapper } = await mountDashboard(sample, '?f_dept=ช่างยนต์&f_level=1', { ...mockData.tables, student_groups: groups });
+    expect(wrapper.get('[data-testid="home-filter-empty"]').text()).toContain('ไม่มีกลุ่มเรียนตรงกับตัวกรอง');
+    expect(wrapper.findAll('.chart-stub')).toHaveLength(0);
+    wrapper.unmount();
+  });
 });

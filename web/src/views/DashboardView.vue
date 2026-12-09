@@ -60,7 +60,7 @@ const matchingGroups = computed(() => groupRows.value.filter((row) =>
   (!homeFilters.value.dept || String(row?.['สาขาวิชา'] ?? '').trim() === homeFilters.value.dept) &&
   (!homeFilters.value.level || String(row?.['ชั้นปี ปวช.'] ?? '').trim() === homeFilters.value.level)));
 const filteredEntries = computed(() => filterEntries(result.value?.entries || [], groupRows.value, homeFilters.value));
-const noFilteredGroups = computed(() => homeFilterActive.value && matchingGroups.value.length === 0);
+const noFilteredGroups = computed(() => homeFilterActive.value && (matchingGroups.value.length === 0 || filteredEntries.value.length === 0));
 const chartDash = computed(() => {
   if (!dash.value || !homeFilterActive.value) return dash.value;
   const entries = filteredEntries.value;
@@ -302,7 +302,12 @@ const solveSeconds = computed(() => Number(result.value?.stats?.solve_seconds ??
 
 const lookupOptions = computed(() => {
   const mapName = lookupView.value === 'group' ? 'groups' : lookupView.value === 'teacher' ? 'teachers' : 'rooms';
-  return Object.entries(result.value?.[mapName] || {}).map(([id, name]) => ({ id, name }));
+  const all = Object.entries(result.value?.[mapName] || {}).map(([id, name]) => ({ id, name }));
+  if (!homeFilterActive.value) return all;
+  const allowed = lookupView.value === 'group'
+    ? new Set(matchingGroups.value.map((row) => row?.['รหัสกลุ่มเรียน']))
+    : new Set(filteredEntries.value.map((entry) => entry[lookupView.value === 'teacher' ? 'teacher_id' : 'room_id']));
+  return all.filter((item) => allowed.has(item.id));
 });
 const selectedLookup = computed(() => lookupOptions.value.find((item) => item.id === lookupKey.value) || null);
 const selectedEntries = computed(() => (result.value?.entries || []).filter((entry) =>
@@ -364,17 +369,15 @@ function timetableLocation(view = lookupView.value, key = lookupKey.value) {
 function syncLookupFromQuery() {
   const view = ['group', 'room', 'teacher'].includes(route.query.view) ? route.query.view : 'group';
   lookupView.value = view;
-  const mapName = view === 'group' ? 'groups' : view === 'teacher' ? 'teachers' : 'rooms';
-  const options = Object.keys(result.value?.[mapName] || {});
+  const options = lookupOptions.value.map((item) => item.id);
   const requestedKey = String(route.query.key || '');
   lookupKey.value = options.includes(requestedKey) ? requestedKey : (options[0] || '');
 }
 
 function selectLookup(view, key) {
-  const mapName = view === 'group' ? 'groups' : view === 'teacher' ? 'teachers' : 'rooms';
-  const keys = Object.keys(result.value?.[mapName] || {});
-  const selectedKey = keys.includes(key) ? key : (keys[0] || '');
   lookupView.value = view;
+  const keys = lookupOptions.value.map((item) => item.id);
+  const selectedKey = keys.includes(key) ? key : (keys[0] || '');
   lookupKey.value = selectedKey;
   if (activeId.value) {
     const query = { ...route.query, view };
@@ -616,7 +619,7 @@ onUnmounted(() => poller?.stop());
           <p v-else class="mt-1 text-sm text-text-muted">ไม่มีรายการสอน</p>
         </div>
       </div>
-      <p v-else class="rounded-ctrl bg-bg-page p-3 text-sm text-text-muted">ยังไม่มีผลการจัดตาราง</p>
+      <p v-else class="rounded-ctrl bg-bg-page p-3 text-sm text-text-muted">{{ isSuccess && homeFilterActive ? 'ไม่มีรายการตรงกับตัวกรอง' : 'ยังไม่มีผลการจัดตาราง' }}</p>
     </section>
 
     <template v-if="isSuccess && dash && !noFilteredGroups">
