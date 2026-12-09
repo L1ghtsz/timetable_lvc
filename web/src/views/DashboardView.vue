@@ -622,9 +622,9 @@ onUnmounted(() => poller?.stop());
       </RouterLink>
       <div v-else aria-disabled="true" class="rounded-card border border-border bg-bg-page p-4 text-text-muted"><span class="block font-semibold">ดู/แก้ข้อมูล</span><span class="text-xs">นำเข้าไฟล์ก่อน</span></div>
       <RouterLink v-if="isSuccess" :to="timetableLocation()" class="card-interactive rounded-card border border-border bg-surface p-4">
-        <span class="block font-semibold text-text-primary">ตารางสอน</span><span class="text-xs text-text-muted">เปิดตารางของงานนี้</span>
+        <span class="block font-semibold text-text-primary">ตารางเรียน</span><span class="text-xs text-text-muted">เปิดตารางของงานนี้</span>
       </RouterLink>
-      <div v-else data-testid="quick-timetable-disabled" aria-disabled="true" class="rounded-card border border-border bg-bg-page p-4 text-text-muted"><span class="block font-semibold">ตารางสอน</span><span class="text-xs">{{ activeId ? 'จัดตารางให้สำเร็จก่อน' : 'นำเข้าไฟล์ก่อน' }}</span></div>
+      <div v-else data-testid="quick-timetable-disabled" aria-disabled="true" class="rounded-card border border-border bg-bg-page p-4 text-text-muted"><span class="block font-semibold">ตารางเรียน</span><span class="text-xs">{{ activeId ? 'จัดตารางให้สำเร็จก่อน' : 'นำเข้าไฟล์ก่อน' }}</span></div>
       <button type="button" data-testid="quick-pdf-btn" :disabled="!activeId || !isSuccess" @click="confirmDownloadAll = true"
         class="rounded-card border border-border bg-surface p-4 text-left disabled:cursor-not-allowed disabled:bg-bg-page disabled:text-text-muted"
         :class="activeId && isSuccess ? 'card-interactive !border-download text-download hover:!bg-download-soft hover:!border-download-hover' : ''">
