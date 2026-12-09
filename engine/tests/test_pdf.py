@@ -68,3 +68,9 @@ def test_pdf_wraps_course_names_without_ellipsis():
     assert len(lines) > 1
     assert "".join(lines) == text
 
+
+def test_empty_college_name_uses_default():
+    from engine.timetable.pdf import _college_name
+
+    assert _college_name({"college_name": ""}) == "วิทยาลัย"
+

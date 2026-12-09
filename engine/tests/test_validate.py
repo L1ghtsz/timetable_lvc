@@ -30,7 +30,9 @@ def test_group_hours_over_38():
     for row in rows[:5]:
         row["ทฤษฎี (ชม./สัปดาห์)"], row["ปฏิบัติ (ชม./สัปดาห์)"] = "4", "4"
     _, issues, _ = build_dataset(tables)
-    assert any(i.level == "error" and "ช่องเรียนได้ 38 ชม." in i.message for i in issues)
+    group_row = tables["student_groups"][0]
+    assert any(i.level == "error" and i.table == "student_groups" and i.row == group_row["_row"]
+               and "ช่องเรียนได้ 38 ชม." in i.message for i in issues)
 
 
 def test_lock_unknown_teacher_error():
@@ -71,6 +73,24 @@ def test_activity_teacher_shortage():
             row["แผนที่สอนได้"] = next(iter(matching_plans))
     _, issues, _ = build_dataset(tables)
     assert any(i.level == "error" and "คุมกิจกรรม" in i.message for i in issues)
+
+
+def test_activity_staffing_counts_qualified_teachers_across_departments():
+    tables, _ = load_upload("data/vocational_dataset_csv.zip")
+    teacher = next(row for row in tables["teachers"] if row["รหัสครู"] == "AUT-01")
+    teacher["แผนกวิชา"] = "สาขาอื่น"
+    _, issues, _ = build_dataset(tables)
+    assert not any(i.level == "error" and "คุมกิจกรรม" in i.message for i in issues)
+
+
+def test_zero_hour_plan_is_reported_at_excel_row():
+    tables, _ = load_upload("data/vocational_dataset_csv.zip")
+    row = tables["study_plans"][0]
+    row["ทฤษฎี (ชม./สัปดาห์)"] = "0"
+    row["ปฏิบัติ (ชม./สัปดาห์)"] = ""
+    _, issues, _ = build_dataset(tables)
+    assert any(i.level == "error" and i.table == "study_plans" and i.row == row["_row"]
+               and "ชั่วโมง" in i.message for i in issues)
 
 
 def test_locked_activity_teacher_conflict_points_to_locks_rows():

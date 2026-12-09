@@ -12,6 +12,8 @@ from engine.timetable.model import Issue
 
 TABLES = ("courses", "course_rooms", "rooms", "student_groups", "study_plans", "teachers", "teacher_courses")
 OPTIONAL = ("teacher_locks", "settings")
+MAX_MEMBER_BYTES = 10 * 1024 * 1024
+MAX_TOTAL_BYTES = 20 * 1024 * 1024
 
 
 def _header(value) -> str:
@@ -39,6 +41,10 @@ def load_upload(path: str) -> tuple[dict[str, list[dict]], list[Issue]]:
         try:
             with zipfile.ZipFile(source) as archive:
                 members = {Path(name).name.lower(): name for name in archive.namelist() if not name.endswith("/")}
+                total_bytes = sum(archive.getinfo(name).file_size for name in members.values()
+                                  if Path(name).name.lower() in {f"{table}.csv" for table in (*TABLES, *OPTIONAL)})
+                if total_bytes > MAX_TOTAL_BYTES:
+                    return {}, [Issue("error", "upload", 1, "ขนาดข้อมูลหลังแตก ZIP เกินขีดจำกัดที่รองรับ")]
                 for table in (*TABLES, *OPTIONAL):
                     filename = f"{table}.csv"
                     member = members.get(filename)
@@ -46,6 +52,8 @@ def load_upload(path: str) -> tuple[dict[str, list[dict]], list[Issue]]:
                         if table in TABLES:
                             issues.append(Issue("error", table, 1, f"ไม่พบไฟล์ {filename} ใน ZIP"))
                         continue
+                    if archive.getinfo(member).file_size > MAX_MEMBER_BYTES:
+                        return {}, [Issue("error", "upload", 1, "ขนาดข้อมูลหลังแตก ZIP เกินขีดจำกัดที่รองรับ")]
                     try:
                         text = archive.read(member).decode("utf-8-sig")
                     except UnicodeDecodeError:

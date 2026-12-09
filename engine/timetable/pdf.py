@@ -21,6 +21,10 @@ def _width(pdf, text):
     return pdf.get_string_width(text)
 
 
+def _college_name(result):
+    return str(result.get("college_name") or "วิทยาลัย")
+
+
 def wrap_and_truncate(pdf, text: str, max_width_mm: float, max_lines: int) -> list[str]:
     lines = []
     line = ""
@@ -60,7 +64,7 @@ def _period_columns():
 def _draw_header(pdf, result, view, title):
     pdf.set_text_color(*INK)
     pdf.set_font("Sarabun", "B", 13)
-    pdf.text(LEFT, 18, str(result.get("college_name") or "วิทยาลัย"))
+    pdf.text(LEFT, 18, _college_name(result))
     badge = {"group": "ตารางเรียนประจำกลุ่ม", "teacher": "ตารางสอนประจำครู", "room": "ตารางการใช้ห้อง"}[view]
     badge_w = pdf.get_string_width(badge) + 8
     pdf.set_fill_color(*LIGHT)
@@ -207,7 +211,7 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
     pdf.set_font("Sarabun", "", 8.2)
     pdf.set_text_color(*TEXT)
     pdf.text(LEFT, 195, footer_date)
-    pdf.text(112, 195, f"{result.get('college_name', 'วิทยาลัย')} · ภาคเรียนที่ {result.get('semester', '-')}")
+    pdf.text(112, 195, f"{_college_name(result)} · ภาคเรียนที่ {result.get('semester', '-')}")
     pdf.set_font("Sarabun", "B", 8.2)
     pdf.text(RIGHT - 26, 195, f"หน้า {page_number} / {total_pages}")
 

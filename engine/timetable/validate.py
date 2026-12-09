@@ -131,20 +131,24 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
         theory = _integer(row, "ทฤษฎี (ชม./สัปดาห์)", "study_plans", issues, row_number=row_num)
         practice = _integer(row, "ปฏิบัติ (ชม./สัปดาห์)", "study_plans", issues, row_number=row_num)
         hours = theory + practice
+        course = courses[course_key]
+        is_activity = course.category == "กิจกรรมเสริมหลักสูตร"
+        if hours == 0:
+            issues.append(Issue("error", "study_plans", row_num, "วิชาต้องมีชั่วโมงเรียนอย่างน้อย 1 ชั่วโมงต่อสัปดาห์"))
+            continue
+        if hours > 8:
+            issues.append(Issue("error", "study_plans", row_num,
+                                f"วิชา {course.name} มี {hours} ชม./สัปดาห์ เกินที่ระบบรองรับ (สูงสุด 8)"))
+            continue
+        if is_activity and hours != 2:
+            issues.append(Issue("error", "study_plans", row_num, f"วิชากิจกรรม {course.name} ต้องมี 2 ชม./สัปดาห์"))
         for group_id, group in groups.items():
-            if group.plan != plan or not hours:
+            if group.plan != plan:
                 continue
             section_id = f"{group_id}-{course_key}"
             if section_id in sections:
                 issues.append(Issue("error", "study_plans", row_num, f"กลุ่ม {group_id} มีรายวิชา {course_key} ซ้ำในแผน"))
                 continue
-            course = courses[course_key]
-            is_activity = course.category == "กิจกรรมเสริมหลักสูตร"
-            if hours > 8:
-                issues.append(Issue("error", "study_plans", row_num, f"วิชา {course.name} มี {hours} ชม./สัปดาห์ เกินที่ระบบรองรับ (สูงสุด 8)"))
-                continue
-            if is_activity and hours != 2:
-                issues.append(Issue("error", "study_plans", row_num, f"วิชากิจกรรม {course.name} ต้องมี 2 ชม./สัปดาห์"))
             group_hours[group_id] += hours
             if is_activity:
                 group_activity.add(group_id)
@@ -194,7 +198,7 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
     for group_id, total in group_hours.items():
         limit = 38 if group_id in group_activity else 40
         if total > limit:
-            issues.append(Issue("error", "study_plans", group_rows[group_id].get("_row", 1),
+            issues.append(Issue("error", "student_groups", group_rows[group_id].get("_row", 1),
                                 f"กลุ่ม {group_id} มีชั่วโมงเรียน {total} ชม. แต่มีช่องเรียนได้ {limit} ชม."))
 
     lock_table = tables.get("teacher_locks", [])
@@ -230,10 +234,14 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
 
     for department in {teacher.department for teacher in teachers.values()}:
         activity_sections = [section for section in sections.values() if section.is_activity and groups[section.group_id].major == department]
-        eligible = {teacher_id for section in activity_sections for teacher_id in section.teachers
-                    if teacher_id in teachers and teachers[teacher_id].department == department}
+        eligible = {teacher_id for section in activity_sections
+                    for teacher_id in (*section.teachers, section.locked_teacher)
+                    if teacher_id and teacher_id in teachers}
         if len(activity_sections) > len(eligible):
-            issues.append(Issue("error", "teacher_courses", 1, f"แผนก {department} ต้องใช้ครูคุมกิจกรรม {len(activity_sections)} คน แต่มีครูที่สอนได้ {len(eligible)} คน"))
+            row_num = next((row.get("_row", 1) for row in study_rows
+                            if _value(row, "คีย์รายวิชา") in {section.course_key for section in activity_sections}), 1)
+            issues.append(Issue("error", "study_plans", row_num,
+                                f"แผนก {department} ต้องใช้ครูคุมกิจกรรม {len(activity_sections)} คน แต่มีครูที่สอนได้ {len(eligible)} คน"))
 
     settings = { _value(row, "key"): _value(row, "value") for row in tables.get("settings", []) }
     study_first = next(iter(study_rows), {})

@@ -1,7 +1,6 @@
 """Keep only valid timetable mutations and retain the best candidate."""
 
 import random
-import time
 
 from engine.timetable.grid import DAYS, valid_starts
 from engine.timetable.model import Dataset, Entry
@@ -54,8 +53,8 @@ def improve(ds: Dataset, entries: list[Entry], time_limit: float, seed: int) -> 
     best_score = soft_score(ds, best)
     population = [(best_score, best) for _ in range(30)]
     rng = random.Random(seed)
-    deadline = time.monotonic() + max(0.0, time_limit)
-    while time.monotonic() < deadline:
+    generations = max(1, int(max(0.0, time_limit) * 10))
+    for _ in range(generations):
         tournament = rng.sample(population, 3)
         _, parent = min(tournament, key=lambda item: item[0])
         child = _mutate(ds, parent, rng)

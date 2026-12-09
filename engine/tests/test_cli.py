@@ -52,3 +52,21 @@ def test_cli_reports_error_type_without_file_contents(tmp_path):
     assert "PRIVATE-CONTENT" not in result.stderr
     assert "Traceback" not in result.stderr
 
+
+def test_write_json_uses_atomic_replace(tmp_path, monkeypatch):
+    from engine import cli
+
+    path = tmp_path / "progress.json"
+    calls = []
+    real_replace = cli.os.replace
+
+    def replace(source, target):
+        calls.append((Path(source).parent, Path(target)))
+        real_replace(source, target)
+
+    monkeypatch.setattr(cli.os, "replace", replace)
+    cli._write(path, {"status": "running"})
+    assert json.loads(path.read_text(encoding="utf-8")) == {"status": "running"}
+    assert calls == [(tmp_path, path)]
+    assert list(tmp_path.iterdir()) == [path]
+

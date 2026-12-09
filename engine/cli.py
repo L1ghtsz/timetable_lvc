@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import uuid
 
 from engine.timetable.loader import load_upload
 from engine.timetable.model import Dataset, Issue
@@ -12,7 +13,12 @@ from engine.timetable.validate import build_dataset
 
 
 def _write(path: Path, value):
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    temp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        temp_path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temp_path, path)
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 def _validation(tables, issues):

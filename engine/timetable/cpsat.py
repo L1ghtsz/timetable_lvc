@@ -8,7 +8,7 @@ from engine.timetable.grid import ACTIVITY_DAY, ACTIVITY_PERIODS, DAYS, valid_st
 from engine.timetable.model import Dataset, Entry
 
 
-def solve_cpsat(ds: Dataset, hint: list[Entry], time_limit: float, workers: int) -> tuple[str, list[Entry]]:
+def solve_cpsat(ds: Dataset, hint: list[Entry], time_limit: float, workers: int, seed: int = 1) -> tuple[str, list[Entry]]:
     model = cp_model.CpModel()
     activities_by_group = {section.group_id for section in ds.sections.values() if section.is_activity}
     teacher_vars = {}
@@ -99,8 +99,10 @@ def solve_cpsat(ds: Dataset, hint: list[Entry], time_limit: float, workers: int)
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = max(0.01, float(time_limit))
-    solver.parameters.num_search_workers = max(1, int(workers))
-    solver.parameters.random_seed = 1
+    # A single search worker keeps the seeded search reproducible across runs.
+    solver.parameters.num_search_workers = 1
+    solver.parameters.random_seed = int(seed)
+    solver.parameters.max_deterministic_time = max(0.01, float(time_limit))
     status_code = solver.Solve(model)
     if status_code == cp_model.INFEASIBLE:
         return "infeasible", []

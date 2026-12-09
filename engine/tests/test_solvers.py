@@ -57,3 +57,28 @@ def test_cpsat_infeasible_tiny(tiny_dataset):
     assert status == "infeasible"
     assert entries == []
 
+
+def test_cpsat_uses_seed_and_deterministic_time_budget(tiny_dataset, monkeypatch):
+    from types import SimpleNamespace
+    import engine.timetable.cpsat as module
+
+    captured = {}
+
+    class FakeSolver:
+        def __init__(self):
+            self.parameters = SimpleNamespace()
+
+        def Solve(self, model):
+            captured.update(vars(self.parameters))
+            return module.cp_model.OPTIMAL
+
+        def BooleanValue(self, variable):
+            return False
+
+    monkeypatch.setattr(module.cp_model, "CpSolver", FakeSolver)
+    status, _ = module.solve_cpsat(tiny_dataset, [], time_limit=3, workers=4, seed=19)
+    assert status == "optimal"
+    assert captured["random_seed"] == 19
+    assert captured["max_deterministic_time"] == 3
+    assert captured["num_search_workers"] == 1
+

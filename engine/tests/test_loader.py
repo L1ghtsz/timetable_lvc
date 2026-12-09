@@ -1,6 +1,7 @@
 import csv
 import io
 import zipfile
+from zipfile import ZIP_DEFLATED
 
 from openpyxl import Workbook
 
@@ -65,6 +66,26 @@ def test_cp874_csv_error(tmp_path):
         archive.writestr("courses.csv", "คีย์รายวิชา,รายวิชา\n".encode("cp874"))
     _, issues = load_upload(str(path))
     assert any(i.level == "error" and "UTF-8" in i.message and "courses.csv" in i.message for i in issues)
+
+
+def test_zip_expanded_size_is_limited_before_read(tmp_path):
+    path = tmp_path / "oversized.zip"
+    with zipfile.ZipFile(path, "w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr("courses.csv", "x" * (10 * 1024 * 1024 + 1))
+    tables, issues = load_upload(str(path))
+    assert tables == {}
+    assert len(issues) == 1 and issues[0].table == "upload" and issues[0].row == 1
+
+
+def test_zip_total_expanded_size_is_limited(tmp_path):
+    path = tmp_path / "oversized-total.zip"
+    payload = "x" * (7 * 1024 * 1024)
+    with zipfile.ZipFile(path, "w", compression=ZIP_DEFLATED) as archive:
+        for table in ("courses", "course_rooms", "rooms"):
+            archive.writestr(f"{table}.csv", payload)
+    tables, issues = load_upload(str(path))
+    assert tables == {}
+    assert len(issues) == 1 and issues[0].table == "upload" and issues[0].row == 1
 
 
 def test_header_variants(tmp_path):
