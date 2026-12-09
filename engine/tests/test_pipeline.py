@@ -1,4 +1,5 @@
 import pytest
+from dataclasses import replace
 
 from engine.timetable.ga import improve
 from engine.timetable.pipeline import run_pipeline
@@ -45,4 +46,19 @@ def test_pipeline_same_seed_same_result(ref_ds):
     first = run_pipeline(ref_ds, 60, 1, 1, lambda _: None)
     second = run_pipeline(ref_ds, 60, 1, 1, lambda _: None)
     assert first["entries"] == second["entries"]
+
+
+def test_infeasible_result_has_no_fake_clashes(tiny_dataset):
+    sections = dict(tiny_dataset.sections)
+    sections["G2-C2"] = replace(sections["G2-C2"], is_activity=True, teachers=("T1",))
+    from engine.timetable.model import Block
+    blocks = {f"{section.id}-1": Block(f"{section.id}-1", section.id, 2, 1) for section in sections.values()}
+    courses = dict(tiny_dataset.courses)
+    courses["C2"] = replace(courses["C2"], category="กิจกรรมเสริมหลักสูตร")
+    ds = replace(tiny_dataset, courses=courses, sections=sections, blocks=blocks)
+    result = run_pipeline(ds, 5, 1, 1, lambda _: None)
+    assert result["status"] == "infeasible"
+    assert result["entries"] == []
+    assert "dashboard" not in result
+    assert result["stages"][1]["hard_violations"] == 0
 

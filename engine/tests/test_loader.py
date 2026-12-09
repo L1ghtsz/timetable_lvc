@@ -105,3 +105,12 @@ def test_hours_invalid_reports_sheet_and_row():
     _, issues, _ = build_dataset(tables)
     assert any(i.level == "error" and i.table == "study_plans" and i.row == 2 for i in issues)
 
+
+def test_broken_dataset_errors_are_bounded_per_table():
+    from engine.cli import _validation
+    for filename in ("10_missing_file.zip", "11_missing_column.zip", "12_cp874_csv.zip"):
+        tables, load_issues = load_upload(f"qa/datasets/{filename}")
+        _, validation = _validation(tables, load_issues)
+        assert len(validation["errors"]) <= 21
+        assert len({(issue["table"], issue["row"], issue["message"]) for issue in validation["errors"]}) == len(validation["errors"])
+

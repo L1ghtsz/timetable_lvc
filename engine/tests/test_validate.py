@@ -72,3 +72,12 @@ def test_activity_teacher_shortage():
     _, issues, _ = build_dataset(tables)
     assert any(i.level == "error" and "คุมกิจกรรม" in i.message for i in issues)
 
+
+def test_locked_activity_teacher_conflict_points_to_locks_rows():
+    tables, _ = load_upload("qa/datasets/16_infeasible_same_activity_lock.zip")
+    _, issues, _ = build_dataset(tables)
+    conflicts = [i for i in issues if i.level == "error" and i.table == "teacher_locks" and "AUT-01" in i.message]
+    assert conflicts
+    assert all(isinstance(i.row, int) and i.row > 1 for i in conflicts)
+    assert not any(i.table == "solver" and i.row == 1 for i in issues)
+

@@ -31,7 +31,8 @@ def run_pipeline(ds: Dataset, time_limit: float, workers: int, seed: int,
     cp_started = time.perf_counter()
     cp_status, entries = solve_cpsat(ds, hint, remaining * 0.70, workers)
     cp_seconds = time.perf_counter() - cp_started
-    event = _stage("cpsat", cp_started, ds, entries)
+    event = (_stage("cpsat", cp_started, ds, entries) if cp_status not in ("infeasible", "unknown") else
+             {"stage": "cpsat", "seconds": round(cp_seconds, 3), "hard_violations": 0, "soft_score": None})
     stages.append(event)
     on_progress(event)
 
@@ -45,7 +46,6 @@ def run_pipeline(ds: Dataset, time_limit: float, workers: int, seed: int,
     if cp_status == "infeasible":
         issue = Issue("error", "solver", 1, "จัดตารางไม่ได้ภายใต้ข้อกำหนดปัจจุบัน กรุณาตรวจจำนวนครู ห้อง และช่วงเวลากิจกรรม")
         return {**base, "status": "infeasible", "entries": [], "issues": [issue.__dict__],
-                "dashboard": dashboard_stats(ds, []), "teacher_load": {key: 0 for key in ds.teachers},
                 "stats": {"solve_seconds": round(sum(stage["seconds"] for stage in stages), 3)}}
     if cp_status == "unknown":
         issue = Issue("error", "solver", 1, "หมดเวลา ลองเพิ่มเวลาประมวลผล")

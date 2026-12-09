@@ -40,15 +40,20 @@ def _csv_list(value):
 
 def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[Issue], dict]:
     issues: list[Issue] = []
+    malformed = False
     for table, columns in REQUIRED.items():
         rows = tables.get(table)
         if rows is None:
             issues.append(Issue("error", table, 1, f"ไม่พบตาราง {table}"))
+            malformed = True
             continue
         present = set().union(*(row.keys() for row in rows)) if rows else set()
         for column in columns:
             if column not in present:
                 issues.append(Issue("error", table, 1, f"ขาดคอลัมน์ {column}"))
+                malformed = True
+    if malformed:
+        return None, issues, {}
 
     courses: dict[str, Course] = {}
     rooms: dict[str, Room] = {}
@@ -199,6 +204,19 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
             issues.append(Issue("error", "teacher_locks", row.get("_row", 1), f"ไม่พบกลุ่มเรียน {group_id}"))
         elif course_key not in courses or f"{group_id}-{course_key}" not in sections:
             issues.append(Issue("error", "teacher_locks", row.get("_row", 1), f"วิชา {course_key} ไม่อยู่ในแผนของกลุ่ม {group_id}"))
+
+    activity_locks = defaultdict(list)
+    for section in sections.values():
+        if section.is_activity and section.locked_teacher:
+            lock = next((row for row in lock_table
+                         if _value(row, "รหัสกลุ่มเรียน") == section.group_id
+                         and _value(row, "คีย์รายวิชา") == section.course_key), {})
+            activity_locks[section.locked_teacher].append((section, lock.get("_row", 1)))
+    for teacher_id, locked_sections in activity_locks.items():
+        if len(locked_sections) > 1:
+            for _, row_num in locked_sections[1:]:
+                issues.append(Issue("error", "teacher_locks", row_num,
+                                    f"ครูรหัส {teacher_id} ถูกล็อกให้สอนกิจกรรมพร้อมกันวันพุธคาบ 6–7"))
 
     forced_load = defaultdict(int)
     for section in sections.values():

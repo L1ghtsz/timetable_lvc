@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from engine.timetable.loader import load_upload
-from engine.timetable.model import Dataset
+from engine.timetable.model import Dataset, Issue
 from engine.timetable.validate import build_dataset
 
 
@@ -17,7 +17,29 @@ def _write(path: Path, value):
 
 def _validation(tables, issues):
     dataset, found, summary = build_dataset(tables)
-    issues = issues + found
+    load_tables = {issue.table for issue in issues if issue.level == "error"}
+    issues = issues + [issue for issue in found if not (
+        issue.level == "error" and issue.table in load_tables and
+        ("ไม่พบตาราง" in issue.message or "ขาดคอลัมน์" in issue.message))]
+    deduped = []
+    seen = set()
+    for issue in issues:
+        key = (issue.level, issue.table, issue.row, issue.message)
+        if key not in seen:
+            deduped.append(issue)
+            seen.add(key)
+    bounded = []
+    counts = {}
+    for issue in deduped:
+        key = (issue.level, issue.table)
+        if counts.get(key, 0) < 20:
+            bounded.append(issue)
+            counts[key] = counts.get(key, 0) + 1
+    for (level, table), total in counts.items():
+        omitted = sum(1 for issue in deduped if (issue.level, issue.table) == (level, table)) - total
+        if omitted:
+            bounded.append(Issue(level, table, "—", f"แสดง 20 รายการแรก และอีก {omitted} รายการ"))
+    issues = bounded
     errors = [issue.__dict__ for issue in issues if issue.level == "error"]
     warnings = [issue.__dict__ for issue in issues if issue.level == "warning"]
     return dataset, {"ok": not errors, "errors": errors, "warnings": warnings, "summary": summary}
