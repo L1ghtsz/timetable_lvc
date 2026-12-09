@@ -1,4 +1,4 @@
-"""Thai timetable PDFs using Sarabun shaping and grayscale-safe lines."""
+"""Thai timetable PDFs using Sarabun shaping, coloured like the web timetable."""
 
 from datetime import date
 from pathlib import Path
@@ -15,7 +15,11 @@ PAGE_WIDTH, PAGE_HEIGHT = 297, 210
 LEFT, RIGHT, TABLE_TOP = 12, 285, 34.5
 DAY_WIDTH, LUNCH_WIDTH, HEADER_HEIGHT, DAY_HEIGHT = 24, 11.5, 16, 25.0
 TEACH_WIDTH = (RIGHT - LEFT - DAY_WIDTH - LUNCH_WIDTH) / 8
-INK, TEXT, GRID, LIGHT, BREAK = (31, 41, 55), (55, 65, 81), (156, 163, 175), (243, 244, 246), (229, 231, 235)
+# Same palette as the web timetable (web/src/style.css): navy headings, light data cells.
+INK, INK_DARK, INK_ACTIVE, INK_SOFT = (31, 45, 92), (15, 23, 54), (52, 68, 122), (232, 235, 243)
+TEXT, GRID, ZEBRA, BREAK, WHITE = (75, 82, 96), (203, 210, 224), (241, 246, 252), (230, 234, 242), (255, 255, 255)
+BLOCK, ACTIVITY, ACTIVITY_ACCENT, ACTIVITY_TEXT = (244, 246, 251), (236, 253, 245), (5, 150, 105), (6, 95, 70)
+DAY_STRIPES = ((234, 179, 8), (236, 72, 153), (22, 163, 74), (124, 92, 170), (58, 124, 165))
 THAI_MARKS = set("\u0e31\u0e34\u0e35\u0e36\u0e37\u0e38\u0e39\u0e3a\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c\u0e4d\u0e4e")
 
 
@@ -73,25 +77,26 @@ def _period_columns():
 
 
 def _draw_header(pdf, result, view, title):
-    pdf.set_text_color(*INK)
-    pdf.set_font("Sarabun", "B", 13)
-    pdf.text(LEFT, 16.5, _college_name(result))
+    # Navy band: who and what kind of timetable. White text on navy keeps it apart from the data.
+    pdf.set_fill_color(*INK)
+    pdf.rect(LEFT, 7, RIGHT - LEFT, 10, style="F")
+    pdf.set_text_color(*WHITE)
+    pdf.set_font("Sarabun", "B", 12)
+    pdf.text(LEFT + 4, 13.6, _college_name(result))
     badge = {"group": "ตารางเรียนประจำกลุ่ม", "teacher": "ตารางสอนประจำครู", "room": "ตารางการใช้ห้อง"}[view]
-    badge_w = pdf.get_string_width(badge) + 8
-    pdf.set_fill_color(*LIGHT)
-    pdf.set_draw_color(*TEXT)
-    pdf.rect(RIGHT - badge_w, 12, badge_w, 6.5, style="DF")
     pdf.set_font("Sarabun", "B", 9.5)
-    pdf.text(RIGHT - badge_w + 4, 16.5, badge)
-    pdf.set_font("Sarabun", "B", 15)
-    title_line = wrap_and_truncate(pdf, title, RIGHT - LEFT - 100, 1)[0]
-    pdf.text(LEFT, 23.8, title_line)
+    badge_w = pdf.get_string_width(badge) + 8
+    pdf.set_fill_color(*WHITE)
+    pdf.rect(RIGHT - badge_w - 2.5, 9, badge_w, 6, style="F", round_corners=True, corner_radius=1.5)
+    pdf.set_text_color(*INK)
+    pdf.text(RIGHT - badge_w + 1.5, 13.4, badge)
+    # Title and term below the band.
+    pdf.set_font("Sarabun", "B", 16)
+    title_line = wrap_and_truncate(pdf, title, RIGHT - LEFT - 60, 1)[0]
+    pdf.text(LEFT, 24.5, title_line)
     pdf.set_font("Sarabun", "", 9.5)
     pdf.set_text_color(*TEXT)
-    pdf.text(LEFT, 30.8, _term_label(result))
-    pdf.set_draw_color(*INK)
-    pdf.set_line_width(0.22)
-    pdf.line(LEFT, 32.8, RIGHT, 32.8)
+    pdf.text(LEFT, 31.2, _term_label(result))
 
 
 def _entry_lines(result, entry, view):
@@ -134,26 +139,31 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
     for _, width, _ in cols:
         x_positions.append(x_positions[-1] + width)
     header_y = TABLE_TOP
-    pdf.set_fill_color(*LIGHT)
+    # Navy header row with white bold text: headings read apart from the data cells.
+    pdf.set_fill_color(*INK)
     pdf.rect(LEFT, header_y, RIGHT - LEFT, HEADER_HEIGHT, style="F")
-    pdf.set_font("Sarabun", "B", 8.5)
-    pdf.set_text_color(*INK)
+    pdf.set_text_color(*WHITE)
     for index, (kind, width, period) in enumerate(cols):
         x = x_positions[index]
         if kind == "day":
-            pdf.text(x + 3, header_y + 9.5, "วัน")
+            pdf.set_fill_color(*INK_DARK)
+            pdf.rect(x, header_y, width, HEADER_HEIGHT, style="F")
+            pdf.set_font("Sarabun", "B", 10)
+            pdf.text(x + (width - pdf.get_string_width("วัน")) / 2, header_y + 9.8, "วัน")
         elif kind == "lunch":
-            pdf.set_fill_color(*BREAK)
+            pdf.set_fill_color(*INK_ACTIVE)
             pdf.rect(x, header_y, width, HEADER_HEIGHT, style="F")
             pdf.set_font("Sarabun", "B", 7)
-            pdf.text(x + 1, header_y + 9.5, "พักเที่ยง")
-            pdf.set_font("Sarabun", "B", 8.5)
+            pdf.text(x + (width - pdf.get_string_width("พักเที่ยง")) / 2, header_y + 7, "พักเที่ยง")
+            pdf.set_font("Sarabun", "", 6.5)
+            pdf.text(x + (width - pdf.get_string_width("12–13")) / 2, header_y + 11.5, "12–13")
         else:
             start_hour = 8 + period - 1 if period <= 4 else 13 + period - 5
-            pdf.set_font("Sarabun", "B", 8.5)
-            pdf.text(x + 2, header_y + 6, str(period))
-            pdf.set_font("Sarabun", "", 6.5)
-            pdf.text(x + 2, header_y + 11, f"{start_hour:02d}:00–{start_hour + 1:02d}:00")
+            label, hours = f"คาบ {period}", f"{start_hour:02d}:00–{start_hour + 1:02d}:00"
+            pdf.set_font("Sarabun", "B", 10)
+            pdf.text(x + (width - pdf.get_string_width(label)) / 2, header_y + 7, label)
+            pdf.set_font("Sarabun", "", 7)
+            pdf.text(x + (width - pdf.get_string_width(hours)) / 2, header_y + 12, hours)
     entries = [entry for entry in result.get("entries", []) if entry.get(f"{view}_id") == identifier]
     row_y = {day: TABLE_TOP + HEADER_HEIGHT + i * DAY_HEIGHT for i, day in enumerate(result.get("days", []))}
     day_numbers = {day: i for i, day in enumerate(result.get("days", []))}
@@ -165,11 +175,16 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
     table_bottom = TABLE_TOP + HEADER_HEIGHT + len(result.get("days", [])) * DAY_HEIGHT
     for row, day in enumerate(result.get("days", [])):
         y = TABLE_TOP + HEADER_HEIGHT + row * DAY_HEIGHT
-        pdf.set_fill_color(*LIGHT)
+        if row % 2:  # zebra rows: white / light blue
+            pdf.set_fill_color(*ZEBRA)
+            pdf.rect(LEFT + DAY_WIDTH, y, RIGHT - LEFT - DAY_WIDTH, DAY_HEIGHT, style="F")
+        pdf.set_fill_color(*INK_SOFT)
         pdf.rect(LEFT, y, DAY_WIDTH, DAY_HEIGHT, style="F")
-        pdf.set_font("Sarabun", "B", 9)
+        pdf.set_fill_color(*DAY_STRIPES[row % len(DAY_STRIPES)])
+        pdf.rect(LEFT, y, 1.8, DAY_HEIGHT, style="F")
+        pdf.set_font("Sarabun", "B", 11)
         pdf.set_text_color(*INK)
-        pdf.text(LEFT + 2, y + 14, day)
+        pdf.text(LEFT + 1.8 + (DAY_WIDTH - 1.8 - pdf.get_string_width(day)) / 2, y + 14, day)
         lunch_x = x_positions[5]
         pdf.set_fill_color(*BREAK)
         pdf.rect(lunch_x, y, LUNCH_WIDTH, DAY_HEIGHT, style="F")
@@ -200,17 +215,21 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
         length = int(entry["length"])
         x = period_x[start] + 0.6
         width = TEACH_WIDTH * length - 1.2
-        pdf.set_fill_color(249, 250, 251) if entry.get("is_activity") else pdf.set_fill_color(255, 255, 255)
+        activity = bool(entry.get("is_activity"))
+        pdf.set_fill_color(*(ACTIVITY if activity else BLOCK))
         pdf.set_draw_color(*GRID)
         pdf.set_line_width(0.1)
         pdf.rect(x, y + 0.6, width, DAY_HEIGHT - 1.2, style="DF")
+        pdf.set_fill_color(*(ACTIVITY_ACCENT if activity else INK))
+        pdf.rect(x, y + 0.6, 1.2, DAY_HEIGHT - 1.2, style="F")
+        x += 0.8
         lines = _entry_lines(result, entry, view)
         drawn = 0
         for line_index, text in enumerate(lines):
             subject = line_index == 0
             font_size = 7.0 if subject else 6.1
             pdf.set_font("Sarabun", "B" if subject else "", font_size)
-            pdf.set_text_color(*(INK if subject else TEXT))
+            pdf.set_text_color(*((ACTIVITY_TEXT if activity else INK) if subject else TEXT))
             max_lines = 3 if subject else (2 if text.startswith("กลุ่ม:") else 1)
             wrapped = wrap_and_truncate(pdf, text, width - 3, max_lines)
             for line in wrapped:
@@ -221,10 +240,13 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
                 drawn += 1
 
     total = sum(int(entry.get("length", 0)) for entry in entries)
-    summary = f"รวม {total} ชม./สัปดาห์ · แสดงก้อนคาบต่อเนื่องเป็นช่องเดียว"
+    total_label = f"รวม {total} ชม./สัปดาห์"
+    pdf.set_font("Sarabun", "B", 9)
+    pdf.set_text_color(*INK)
+    pdf.text(LEFT, 184, total_label)
     pdf.set_font("Sarabun", "", 8)
     pdf.set_text_color(*TEXT)
-    pdf.text(LEFT, 184, wrap_and_truncate(pdf, summary, RIGHT - LEFT, 1)[0])
+    pdf.text(LEFT + pdf.get_string_width(total_label) + 3, 184, "· แสดงก้อนคาบต่อเนื่องเป็นช่องเดียว")
     pdf.set_draw_color(*GRID)
     pdf.set_line_width(0.1)
     pdf.line(LEFT, 189, RIGHT, 189)
