@@ -72,8 +72,8 @@ def test_pdf_wraps_course_names_without_ellipsis():
 def test_empty_college_name_uses_default():
     from engine.timetable.pdf import _college_name, _term_label
 
-    assert _college_name({"college_name": ""}) == "วิทยาลัย"
-    assert _college_name({"college_name": "   "}) == "วิทยาลัย"
+    assert _college_name({"college_name": ""}) == "วิทยาลัยการอาชีพแพร่"
+    assert _college_name({"college_name": "   "}) == "วิทยาลัยการอาชีพแพร่"
     assert _term_label({"semester": "2", "year": "2569"}) == "ภาคเรียนที่ 2/2569"
     assert _term_label({"semester": "2", "year": ""}) == "ภาคเรียนที่ 2"
 

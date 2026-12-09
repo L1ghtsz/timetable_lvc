@@ -60,6 +60,9 @@ class Block:
     index: int
 
 
+DEFAULT_COLLEGE_NAME = "วิทยาลัยการอาชีพแพร่"  # used when the upload has no settings.college_name (user, 2026-12-09)
+
+
 @dataclass(frozen=True)
 class Dataset:
     college_name: str

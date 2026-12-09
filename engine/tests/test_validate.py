@@ -58,7 +58,7 @@ def test_settings_college_name():
     tables, _ = load_upload("data/vocational_dataset_csv.zip")
     tables.pop("settings", None)
     ds, _, _ = build_dataset(tables)
-    assert ds.college_name == "วิทยาลัย"
+    assert ds.college_name == "วิทยาลัยการอาชีพแพร่"
 
 
 def test_activity_teacher_shortage():

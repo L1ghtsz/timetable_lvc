@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 from engine.timetable.grid import split_hours
-from engine.timetable.model import Block, Course, Dataset, Group, Issue, Room, Section, Teacher
+from engine.timetable.model import DEFAULT_COLLEGE_NAME, Block, Course, Dataset, Group, Issue, Room, Section, Teacher
 
 ACTIVITY_CATEGORY = "กิจกรรมเสริมหลักสูตร"
 ACTIVITY_HOURS = 2
@@ -357,7 +357,7 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
                "locks": len(lock_table)}
     if any(issue.level == "error" for issue in issues):
         return None, issues, summary
-    dataset = Dataset(settings.get("college_name") or "วิทยาลัย", _value(study_first, "ภาคเรียน"),
+    dataset = Dataset(settings.get("college_name") or DEFAULT_COLLEGE_NAME, _value(study_first, "ภาคเรียน"),
                       _value(study_first, "ปีการศึกษา"), courses, rooms, groups, teachers, sections, blocks)
     return dataset, issues, summary
 

@@ -38,7 +38,7 @@ def test_pipeline_stages(ref_ds):
     assert [stage["stage"] for stage in seen] == ["heuristic", "cpsat", "ga"]
     assert result["status"] in ("optimal", "feasible")
     assert result["dashboard"]["cards"]["clashes"] == 0
-    assert result["college_name"] == "วิทยาลัย"
+    assert result["college_name"] == "วิทยาลัยการอาชีพแพร่"
     assert result["semester"] == "2" and result["year"] == "2569"
     # Free periods before each group's last class of the day: 72 before 2026-12-09, about 21 after.
     periods = {}

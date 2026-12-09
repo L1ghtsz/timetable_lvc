@@ -6,6 +6,8 @@ import re
 
 from fpdf import FPDF
 
+from engine.timetable.model import DEFAULT_COLLEGE_NAME
+
 
 MONTHS_TH = ("มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
              "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม")
@@ -22,7 +24,7 @@ def _width(pdf, text):
 
 
 def _college_name(result):
-    return str(result.get("college_name") or "").strip() or "วิทยาลัย"
+    return str(result.get("college_name") or "").strip() or DEFAULT_COLLEGE_NAME
 
 
 def _term_label(result):
