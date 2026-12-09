@@ -110,9 +110,16 @@ def _entry_lines(result, entry, view):
             f"ครู: {teachers.get(entry.get('teacher_id'), entry.get('teacher_id', ''))}"]
 
 
-def _page_entities(result, view, identifier):
+def _page_entities(result, view, identifier, group_ids=None):
     key = {"group": "groups", "teacher": "teachers", "room": "rooms"}[view]
     items = result.get(key, {})
+    if group_ids is not None:
+        # Same rule as the web picker: the groups themselves, and teachers/rooms that serve them.
+        field = {"group": "group_id", "teacher": "teacher_id", "room": "room_id"}[view]
+        keep = {e.get(field) for e in result.get("entries", []) if e.get("group_id") in group_ids}
+        if view == "group":
+            keep = set(group_ids)
+        items = {k: v for k, v in items.items() if k in keep}
     if identifier:
         if identifier not in items:
             raise ValueError("ไม่พบรายการที่ต้องการส่งออก")
@@ -231,12 +238,14 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
     pdf.text(RIGHT - 26, 195, f"หน้า {page_number} / {total_pages}")
 
 
-def render_pdf(result: dict, view: str, id: str | None, out_path: str) -> int:
+def render_pdf(result: dict, view: str, id: str | None, out_path: str, group_ids: set | None = None) -> int:
     if view not in ("group", "teacher", "room", "all"):
         raise ValueError("มุมมอง PDF ไม่ถูกต้อง")
     views = ("group", "teacher", "room") if view == "all" else (view,)
     pages = [(current_view, entity_id, title) for current_view in views
-             for entity_id, title in _page_entities(result, current_view, id if current_view == view else None)]
+             for entity_id, title in _page_entities(result, current_view, id if current_view == view else None, group_ids)]
+    if not pages:
+        raise ValueError("ไม่มีรายการตรงกับตัวกรอง")
     pdf = FPDF(orientation="L", unit="mm", format="A4")
     pdf.set_margins(LEFT, 12, PAGE_WIDTH - RIGHT)
     pdf.set_auto_page_break(False)

@@ -221,6 +221,36 @@ describe("Express timetable server (fake engine)", () => {
     assert.notDeepEqual(pdf3.body, pdf1.body);
   });
 
+  it("download-all passes department and level filters and caches per filter", async () => {
+    const up = await request(ctx.app)
+      .post("/api/upload")
+      .attach("file", Buffer.from("PK\x03\x04dummy"), "school.zip");
+    const jobId = up.body.job_id;
+    await request(ctx.app).post(`/api/solve/${jobId}`).send({});
+    for (let i = 0; i < 40; i++) {
+      const r = await request(ctx.app).get(`/api/result/${jobId}`);
+      if (r.body.status === "optimal") break;
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+    const get = (query) => request(ctx.app).get(`/api/export/${jobId}.pdf?${query}`)
+      .buffer(true).parse((res, cb) => { const c = []; res.on("data", (d) => c.push(d)); res.on("end", () => cb(null, Buffer.concat(c))); });
+    const dept = encodeURIComponent("ช่างยนต์");
+
+    const filtered = await get(`view=all&f_dept=${dept}&f_level=1`);
+    assert.equal(filtered.status, 200);
+    assert.match(filtered.body.toString("utf8"), /%filter=ช่างยนต์\|1/);
+    assert.deepEqual((await get(`view=all&f_dept=${dept}&f_level=1`)).body, filtered.body);
+
+    const other = await get(`view=all&f_level=2`);
+    assert.match(other.body.toString("utf8"), /%filter=\|2/);
+    const unfiltered = await get("view=all");
+    assert.match(unfiltered.body.toString("utf8"), /%filter=\|\n/);
+
+    // A single item ignores the filters.
+    const single = await get(`view=group&id=G01&f_dept=${dept}`);
+    assert.match(single.body.toString("utf8"), /%filter=\|\n/);
+  });
+
   it("solve clamps time limit", async () => {
     const waitOptimal = async (jobId) => {
       for (let i = 0; i < 40; i++) {

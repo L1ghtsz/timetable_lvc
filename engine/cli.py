@@ -87,6 +87,12 @@ def _normalize_tables(tables):
     return rows_for_validation, payload
 
 
+def filtered_group_ids(dataset, dept, level) -> set:
+    # Same rule as the web filter: department = สาขาวิชา, level = ชั้นปี ปวช.
+    return {key for key, group in dataset.groups.items()
+            if (not dept or str(group.major).strip() == dept) and (not level or str(group.year) == level)}
+
+
 def _parser():
     parser = argparse.ArgumentParser(prog="python -m engine.cli", description="เครื่องมือจัดตารางสอน")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -107,6 +113,8 @@ def _parser():
     pdf.add_argument("--view", choices=("group", "teacher", "room", "all"), required=True)
     pdf.add_argument("--id")
     pdf.add_argument("--out", required=True)
+    pdf.add_argument("--dept")
+    pdf.add_argument("--level")
     template = commands.add_parser("template", help="สร้างไฟล์แม่แบบ")
     template.add_argument("--out", required=True)
     export = commands.add_parser("export", help="ส่งออกข้อมูลเป็น Excel")
@@ -170,7 +178,13 @@ def main(argv=None) -> int:
             from engine.timetable.pdf import render_pdf
             result_path = Path(args.job) / "result.json"
             result = json.loads(result_path.read_text(encoding="utf-8"))
-            pages = render_pdf(result, args.view, args.id, args.out)
+            group_ids = None
+            if args.dept or args.level:
+                dataset = Dataset.from_json((Path(args.job) / "dataset.json").read_text(encoding="utf-8"))
+                group_ids = filtered_group_ids(dataset, args.dept, args.level)
+                if not group_ids:
+                    raise InputError("ไม่มีรายการตรงกับตัวกรอง")
+            pages = render_pdf(result, args.view, args.id, args.out, group_ids=group_ids)
             print(f"สร้าง PDF แล้ว {pages} หน้า")
             return 0
         if args.command == "template":

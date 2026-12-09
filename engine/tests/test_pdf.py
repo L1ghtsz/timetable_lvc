@@ -32,6 +32,31 @@ def test_pdf_pages(tmp_path):
     assert (tmp_path / "g.pdf").read_bytes()[:4] == b"%PDF"
 
 
+def test_pdf_all_limited_to_filtered_groups(tmp_path):
+    result = ref_result()
+    result["entries"].append({**result["entries"][0], "group_id": "G02", "teacher_id": "T02", "room_id": "R02"})
+    # G01 → its teacher T01 and room R01 only: 3 pages, groups first.
+    assert render_pdf(result, "all", None, str(tmp_path / "f.pdf"), group_ids={"G01"}) == 3
+    assert render_pdf(result, "all", None, str(tmp_path / "f2.pdf"), group_ids={"G01", "G02"}) == 6
+    assert render_pdf(result, "teacher", None, str(tmp_path / "f3.pdf"), group_ids={"G02"}) == 1
+    import pytest
+    with pytest.raises(ValueError, match="ไม่มีรายการตรงกับตัวกรอง"):
+        render_pdf(result, "all", None, str(tmp_path / "none.pdf"), group_ids=set())
+
+
+def test_filtered_group_ids_by_dept_and_level():
+    from types import SimpleNamespace
+    from engine.cli import filtered_group_ids
+
+    ds = SimpleNamespace(groups={
+        "A1": SimpleNamespace(major="ช่างยนต์", year=1), "A3": SimpleNamespace(major="ช่างยนต์", year=3),
+        "B1": SimpleNamespace(major="บัญชี", year=1)})
+    assert filtered_group_ids(ds, "ช่างยนต์", None) == {"A1", "A3"}
+    assert filtered_group_ids(ds, None, "1") == {"A1", "B1"}
+    assert filtered_group_ids(ds, "ช่างยนต์", "3") == {"A3"}
+    assert filtered_group_ids(ds, "ไม่มี", None) == set()
+
+
 def test_template_loads_clean(tmp_path):
     path = tmp_path / "template.xlsx"
     write_template(str(path))

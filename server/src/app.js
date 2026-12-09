@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
@@ -359,12 +360,21 @@ export function createApp(config) {
     }
 
     const itemId = typeof req.query.id === "string" && req.query.id.trim() ? req.query.id.trim() : null;
+    // Filters only narrow multi-page downloads; a single item ignores them.
+    const filter = (name) => (!itemId && typeof req.query[name] === "string" ? req.query[name].trim() : "");
+    const dept = filter("f_dept");
+    const level = filter("f_level");
+    const filterKey = dept || level
+      ? `-f${createHash("sha1").update(`${dept}\n${level}`).digest("hex").slice(0, 12)}`
+      : "";
     const safeId = itemId ? itemId.replace(/[^a-zA-Z0-9_-]/g, "_") : "all";
-    const pdfPath = path.join(jobDir, `pdf-${view}-${safeId}.pdf`);
+    const pdfPath = path.join(jobDir, `pdf-${view}-${safeId}${filterKey}.pdf`);
 
     if (!fs.existsSync(pdfPath)) {
       const args = ["pdf", "--job", jobDir, "--view", view, "--out", pdfPath];
       if (itemId) args.push("--id", itemId);
+      if (dept) args.push("--dept", dept);
+      if (level) args.push("--level", level);
       const out = await runEngine(args, engineOpts(60_000));
       if (out.code !== 0 || !fs.existsSync(pdfPath)) {
         return res.status(500).json({ detail: out.stderr.trim() || "สร้าง PDF ไม่สำเร็จ" });

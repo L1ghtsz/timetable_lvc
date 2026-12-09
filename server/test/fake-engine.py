@@ -88,6 +88,8 @@ def main() -> int:
     p_pdf.add_argument("--view", required=True)
     p_pdf.add_argument("--id", default=None)
     p_pdf.add_argument("--out", required=True)
+    p_pdf.add_argument("--dept", default="")
+    p_pdf.add_argument("--level", default="")
 
     p_tpl = sub.add_parser("template")
     p_tpl.add_argument("--out", required=True)
@@ -167,7 +169,7 @@ def main() -> int:
         return 0
 
     if args.cmd == "pdf":
-        Path(args.out).write_bytes(f"%PDF-1.4\n%{time.time_ns()}\n".encode("ascii"))
+        Path(args.out).write_bytes(f"%PDF-1.4\n%{time.time_ns()}\n%filter={args.dept}|{args.level}\n".encode("utf-8"))
         return 0
 
     if args.cmd == "template":
