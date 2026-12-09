@@ -240,6 +240,238 @@ describe("Express timetable server (fake engine)", () => {
     assert.equal(nope.status, 200);
     assert.ok(nope.text.includes("SPA"));
   });
+
+  it("data endpoints require access code when set", async () => {
+    const guarded = makeApp({ accessCode: "secret123" });
+    try {
+      const fakeId = "00000000-0000-4000-8000-000000000000";
+      for (const [method, url] of [
+        ["get", "/api/data/schema"],
+        ["post", "/api/jobs"],
+        ["get", `/api/data/${fakeId}`],
+        ["put", `/api/data/${fakeId}/teachers`],
+        ["get", `/api/data/${fakeId}/export.xlsx`],
+      ]) {
+        const unauth = await request(guarded.app)[method](url);
+        assert.equal(unauth.status, 401, `${method.toUpperCase()} ${url} should require access code`);
+      }
+
+      const okSchema = await request(guarded.app).get("/api/data/schema").set("X-Access-Code", "secret123");
+      assert.equal(okSchema.status, 200);
+      const okJob = await request(guarded.app).post("/api/jobs").set("X-Access-Code", "secret123");
+      assert.equal(okJob.status, 201);
+    } finally {
+      fs.rmSync(guarded.tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("schema endpoint caches engine output in memory", async () => {
+    const counted = makeApp();
+    const countFile = path.join(counted.tmpDir, "schema-calls.txt");
+    const spyScript = path.join(counted.tmpDir, "spy_engine.py");
+    fs.writeFileSync(
+      spyScript,
+      [
+        "import json, sys, pathlib",
+        "if len(sys.argv) > 1 and sys.argv[1] == 'schema':",
+        `    p = pathlib.Path(${JSON.stringify(countFile)})`,
+        "    n = int(p.read_text()) + 1 if p.exists() else 1",
+        "    p.write_text(str(n))",
+        "    print(json.dumps({'courses': {'label': 'รายวิชา', 'columns': [], 'key': [], 'refs': [], 'rules': []}}))",
+        "    raise SystemExit(0)",
+      ].join("\n"),
+      "utf8",
+    );
+    const spyApp = createApp({
+      port: 0,
+      accessCode: "",
+      maxUploadMb: 5,
+      solverTimeLimitSec: 60,
+      jobTtlHours: 24,
+      jobsDir: counted.jobsDir,
+      enginePython: fs.existsSync(VENV_PYTHON) ? VENV_PYTHON : "python",
+      engineModule: spyScript,
+      engineCwd: ROOT,
+      webDist: path.join(counted.tmpDir, "dist"),
+    });
+    try {
+      const r1 = await request(spyApp).get("/api/data/schema");
+      const r2 = await request(spyApp).get("/api/data/schema");
+      assert.equal(r1.status, 200);
+      assert.equal(r2.status, 200);
+      assert.equal(r1.body.courses.label, "รายวิชา");
+      assert.equal(fs.readFileSync(countFile, "utf8"), "1");
+    } finally {
+      fs.rmSync(counted.tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("POST /api/jobs creates empty 9-table job", async () => {
+    const created = await request(ctx.app).post("/api/jobs");
+    assert.equal(created.status, 201);
+    assert.match(created.body.job_id, /^[0-9a-f-]{36}$/i);
+
+    const data = await request(ctx.app).get(`/api/data/${created.body.job_id}`);
+    assert.equal(data.status, 200);
+    assert.equal(data.body.has_result, false);
+    assert.equal(data.body.validation.ok, false);
+    for (const table of [
+      "courses",
+      "course_rooms",
+      "rooms",
+      "student_groups",
+      "study_plans",
+      "teachers",
+      "teacher_courses",
+      "teacher_locks",
+      "settings",
+    ]) {
+      assert.deepEqual(data.body.tables[table], []);
+    }
+  });
+
+  it("PUT /api/data/:id/:table updates table, re-validates, and clears old results", async () => {
+    const up = await request(ctx.app)
+      .post("/api/upload")
+      .attach("file", Buffer.from("PK\x03\x04dummy"), "school.zip");
+    const jobId = up.body.job_id;
+
+    await request(ctx.app).post(`/api/solve/${jobId}`).send({});
+    for (let i = 0; i < 40; i++) {
+      const r = await request(ctx.app).get(`/api/result/${jobId}`);
+      if (r.body.status === "optimal") break;
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+    const pdfRes = await request(ctx.app).get(`/api/export/${jobId}.pdf?view=group`);
+    assert.equal(pdfRes.status, 200);
+
+    const beforeEdit = await request(ctx.app).get(`/api/data/${jobId}`);
+    assert.equal(beforeEdit.status, 200);
+    assert.equal(beforeEdit.body.has_result, true);
+
+    const edited = await request(ctx.app)
+      .put(`/api/data/${jobId}/teachers`)
+      .send({ rows: [{ "รหัสครู": "BAD", "ชื่อ–นามสกุลครู (สมมติ)": "ครูเอ" }] });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.body.validation.ok, false);
+    assert.equal(edited.body.validation.errors[0].table, "teachers");
+    assert.equal(edited.body.tables.teachers.length, 1);
+
+    const afterData = await request(ctx.app).get(`/api/data/${jobId}`);
+    assert.equal(afterData.body.has_result, false);
+    const afterResult = await request(ctx.app).get(`/api/result/${jobId}`);
+    assert.equal(afterResult.body.status, "not_started");
+    const pdfAfter = await request(ctx.app).get(`/api/export/${jobId}.pdf?view=group`);
+    assert.equal(pdfAfter.status, 409);
+    assert.equal(fs.existsSync(path.join(ctx.jobsDir, jobId, "pdf-group-all.pdf")), false);
+  });
+
+  it("PUT /api/data rejects 404, bad table/rows/row-limit 400, and oversize 413", async () => {
+    const created = await request(ctx.app).post("/api/jobs");
+    const jobId = created.body.job_id;
+
+    const missing = await request(ctx.app)
+      .put("/api/data/00000000-0000-4000-8000-000000000000/teachers")
+      .send({ rows: [] });
+    assert.equal(missing.status, 404);
+
+    const badTable = await request(ctx.app)
+      .put(`/api/data/${jobId}/unknown_table`)
+      .send({ rows: [] });
+    assert.equal(badTable.status, 400);
+
+    const badRowsType = await request(ctx.app)
+      .put(`/api/data/${jobId}/teachers`)
+      .send({ rows: "not-an-array" });
+    assert.equal(badRowsType.status, 400);
+
+    const badCellType = await request(ctx.app)
+      .put(`/api/data/${jobId}/teachers`)
+      .send({ rows: [{ "รหัสครู": 123 }] });
+    assert.equal(badCellType.status, 400);
+
+    const tooMany = Array.from({ length: 5001 }, (_, i) => ({ "รหัสครู": `T${i}` }));
+    const overRows = await request(ctx.app)
+      .put(`/api/data/${jobId}/teachers`)
+      .send({ rows: tooMany });
+    assert.equal(overRows.status, 400);
+
+    const tinyBodyApp = makeApp({ maxDataBodyLimit: "200b" });
+    try {
+      const tinyJob = await request(tinyBodyApp.app).post("/api/jobs");
+      const overBody = await request(tinyBodyApp.app)
+        .put(`/api/data/${tinyJob.body.job_id}/teachers`)
+        .send({ rows: [{ "รหัสครู": "x".repeat(400) }] });
+      assert.equal(overBody.status, 413);
+    } finally {
+      fs.rmSync(tinyBodyApp.tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("PUT /api/data returns 409 while solve is running", async () => {
+    const up = await request(ctx.app)
+      .post("/api/upload")
+      .attach("file", Buffer.from("PK\x03\x04dummy"), "school.zip");
+    const jobId = up.body.job_id;
+
+    const start = await request(ctx.app).post(`/api/solve/${jobId}`).send({});
+    assert.equal(start.status, 202);
+
+    const conflict = await request(ctx.app)
+      .put(`/api/data/${jobId}/teachers`)
+      .send({ rows: [] });
+    assert.equal(conflict.status, 409);
+
+    for (let i = 0; i < 40; i++) {
+      const r = await request(ctx.app).get(`/api/result/${jobId}`);
+      if (r.body.status === "optimal") break;
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+  });
+
+  it("concurrent PUTs on same job serialize cleanly", async () => {
+    const created = await request(ctx.app).post("/api/jobs");
+    const jobId = created.body.job_id;
+
+    const [p1, p2] = await Promise.all([
+      request(ctx.app)
+        .put(`/api/data/${jobId}/teachers`)
+        .send({ rows: [{ "รหัสครู": "T01", "ชื่อ–นามสกุลครู (สมมติ)": "ครูเอ" }] }),
+      request(ctx.app)
+        .put(`/api/data/${jobId}/rooms`)
+        .send({ rows: [{ "รหัสห้อง": "R101" }] }),
+    ]);
+    assert.equal(p1.status, 200);
+    assert.equal(p2.status, 200);
+
+    const data = await request(ctx.app).get(`/api/data/${jobId}`);
+    assert.equal(data.body.tables.teachers.length, 1);
+    assert.equal(data.body.tables.rooms.length, 1);
+  });
+
+  it("GET /api/data/:id/export.xlsx downloads updated workbook", async () => {
+    const parseBinary = (res, fn) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => fn(null, Buffer.concat(chunks)));
+    };
+
+    const missing = await request(ctx.app).get("/api/data/00000000-0000-4000-8000-000000000000/export.xlsx");
+    assert.equal(missing.status, 404);
+
+    const created = await request(ctx.app).post("/api/jobs");
+    const jobId = created.body.job_id;
+    const exp1 = await request(ctx.app).get(`/api/data/${jobId}/export.xlsx`).buffer(true).parse(parseBinary);
+    assert.equal(exp1.status, 200);
+    assert.ok(exp1.body.subarray(0, 4).equals(Buffer.from("PK\x03\x04")));
+
+    await request(ctx.app)
+      .put(`/api/data/${jobId}/teachers`)
+      .send({ rows: [{ "รหัสครู": "T01", "ชื่อ–นามสกุลครู (สมมติ)": "ครูเอ" }] });
+    const exp2 = await request(ctx.app).get(`/api/data/${jobId}/export.xlsx`).buffer(true).parse(parseBinary);
+    assert.equal(exp2.status, 200);
+    assert.notDeepEqual(exp2.body, exp1.body);
+  });
 });
 
 describe("Express timetable server (real engine)", () => {
