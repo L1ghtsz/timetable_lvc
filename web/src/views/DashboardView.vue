@@ -5,7 +5,7 @@ import { Bar } from 'vue-chartjs';
 import { useRouter, useRoute } from 'vue-router';
 import {
   Upload, ClipboardCheck, CalendarCog, CalendarDays, FileDown, CircleCheck,
-  CircleX, Info, X, Loader2,
+  CircleX, Info, X, Loader2, Users, GraduationCap, DoorOpen, BookOpen, Clock,
 } from 'lucide-vue-next';
 import { pollResult, isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob, downloadFile, getJobData, startSolve } from '../api.js';
 import { goLost, filterTimetableItems, exportAllPdfUrl } from '../nav.js';
@@ -38,11 +38,11 @@ let poller = null;
 const LOOKUP_TABLES = { group: 'student_groups', teacher: 'teachers', room: 'rooms' };
 const TABLE_ID_COLUMNS = { student_groups: 'รหัสกลุ่มเรียน', teachers: 'รหัสครู', rooms: 'รหัสห้อง', courses: 'คีย์รายวิชา' };
 const SUMMARY_TOPICS = [
-  { key: 'groups', label: 'กลุ่มเรียน', map: 'groups', table: 'student_groups' },
-  { key: 'teachers', label: 'ครูผู้สอน', map: 'teachers', table: 'teachers' },
-  { key: 'rooms', label: 'ห้อง / โรงฝึก', map: 'rooms', table: 'rooms' },
-  { key: 'courses', label: 'รายวิชา', map: 'courses', table: 'courses' },
-  { key: 'total_hours', label: 'ชั่วโมงสอน', map: '', table: '' },
+  { key: 'groups', label: 'กลุ่มเรียน', map: 'groups', table: 'student_groups', icon: Users },
+  { key: 'teachers', label: 'ครูผู้สอน', map: 'teachers', table: 'teachers', icon: GraduationCap },
+  { key: 'rooms', label: 'ห้อง / โรงฝึก', map: 'rooms', table: 'rooms', icon: DoorOpen },
+  { key: 'courses', label: 'รายวิชา', map: 'courses', table: 'courses', icon: BookOpen },
+  { key: 'total_hours', label: 'ชั่วโมงสอน', map: '', table: '', icon: Clock },
 ];
 
 // Hex values mirror the --color-dept-* and --color-room-* / --color-heat-* tokens in style.css.
@@ -609,10 +609,11 @@ onUnmounted(() => poller?.stop());
 
     <section v-if="activeId" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="หัวข้อข้อมูล">
       <RouterLink v-for="(card, i) in summaryCards" :key="card.key" :to="card.key === 'total_hours' ? timetableLocation() : dataLocation(card.table)"
-        :data-testid="`card-${card.key}`" class="card-interactive rounded-card border p-4" :class="i % 2 ? 'border-pink-border bg-pink-soft/50' : 'border-border bg-ink-soft/60'">
-        <span class="text-xs font-medium text-text-secondary">{{ card.label }}</span>
-        <span class="mt-1 block text-3xl font-bold tabular-nums text-text-primary">{{ card.value }}</span>
-        <span class="mt-1 block text-xs text-text-muted">{{ card.key === 'total_hours' ? 'ชั่วโมง/สัปดาห์' : 'ดูและแก้ข้อมูล' }}</span>
+        :data-testid="`card-${card.key}`" class="card-interactive relative overflow-hidden rounded-card border p-4" :class="i % 2 ? 'border-pink-border bg-pink-soft/50' : 'border-border bg-ink-soft/60'">
+        <component :is="card.icon" data-testid="card-icon" class="pointer-events-none absolute -bottom-3 -right-3 size-20 opacity-15" :class="i % 2 ? 'text-ink-active' : 'text-ink'" :stroke-width="1.75" aria-hidden="true" />
+        <span class="relative text-xs font-medium text-text-secondary">{{ card.label }}</span>
+        <span class="relative mt-1 block text-3xl font-bold tabular-nums text-text-primary">{{ card.value }}</span>
+        <span v-if="card.key === 'total_hours'" class="relative mt-1 block text-xs text-text-muted">ชั่วโมง/สัปดาห์</span>
       </RouterLink>
     </section>
 

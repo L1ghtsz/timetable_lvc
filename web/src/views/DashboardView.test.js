@@ -258,6 +258,8 @@ describe('DashboardView home hub', () => {
     const { wrapper } = await mountDashboard(mock, '?f_dept=bogus');
     expect(wrapper.get('[data-testid="home-filter-dept"]').element.value).toBe('');
     expect(wrapper.get('[data-testid="card-total_hours"]').text()).toContain(String(mock.dashboard.cards.total_hours));
+    expect(wrapper.findAll('[data-testid="card-icon"]')).toHaveLength(5);
+    expect(wrapper.get('[data-testid="card-groups"]').text()).not.toContain('ดูและแก้ข้อมูล');
     expect(wrapper.get('[data-testid="coverage-headline"]').text()).toBe('ใช้ข้อมูลครบ 100%');
     expect(wrapper.find('[data-testid="whole-job-note"]').exists()).toBe(false);
     wrapper.unmount();
