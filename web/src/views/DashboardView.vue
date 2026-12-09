@@ -200,7 +200,7 @@ const isSuccess = computed(() => ['optimal', 'feasible'].includes(result.value?.
 const isCannotSchedule = computed(() => result.value?.status === 'infeasible' || result.value?.status === 'error');
 const isNotStarted = computed(() => result.value?.status === 'not_started');
 const firstIssueTable = computed(() => result.value?.issues?.find((issue) => TABLE_ORDER.includes(issue.table))?.table || 'student_groups');
-const floorPercent = (value) => Math.floor(value * 10) / 10;
+const coveragePercent = (used, total) => Math.floor(used * 1000 / total) / 10;
 
 const summaryCards = computed(() => SUMMARY_TOPICS.map((topic) => ({
   ...topic,
@@ -230,16 +230,19 @@ const coverageRows = computed(() => {
   return rows.map((row) => ({
     ...row,
     percent: row.total > 0
-      ? row.used === row.total ? 100 : Math.min(99.9, floorPercent((row.used / row.total) * 100))
+      ? row.used === row.total ? 100 : Math.min(99.9, coveragePercent(row.used, row.total))
       : null,
   }));
 });
 
 const coverageComplete = computed(() => coverageRows.value.length === 5 &&
-  coverageRows.value.every((row) => row.percent === 100));
+  coverageRows.value.some((row) => row.percent !== null) &&
+  coverageRows.value.filter((row) => row.percent !== null).every((row) => row.percent === 100));
 const coverageHeadline = computed(() => {
   if (coverageComplete.value) return 'ใช้ข้อมูลครบ 100%';
-  const oneDecimal = floorPercent(Math.min(...coverageRows.value.map((row) => row.percent ?? 0)));
+  const percentages = coverageRows.value.map((row) => row.percent).filter((percent) => percent !== null);
+  if (!percentages.length) return 'ใช้ข้อมูล —';
+  const oneDecimal = Math.min(...percentages);
   return `ใช้ข้อมูล ${oneDecimal.toFixed(1)}%`;
 });
 const solveSeconds = computed(() => Number(result.value?.stats?.solve_seconds ??

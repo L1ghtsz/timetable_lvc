@@ -71,6 +71,25 @@ describe('DashboardView home hub', () => {
     wrapper.unmount();
   });
 
+  it('keeps integer coverage percentages exact for 29 of 100', async () => {
+    const sample = structuredClone(mock);
+    const entry = sample.entries[0];
+    sample.teachers = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`T${i}`, `ครู ${i}`]));
+    sample.entries = Array.from({ length: 29 }, (_, i) => ({ ...entry, teacher_id: `T${i}` }));
+    const { wrapper } = await mountDashboard(sample);
+    expect(wrapper.get('[data-testid="coverage-teachers"]').text()).toContain('29.0%');
+    wrapper.unmount();
+  });
+
+  it('shows a dash for zero-total rows and ignores them when checking full coverage', async () => {
+    const sample = structuredClone(mock);
+    sample.rooms = {};
+    const { wrapper } = await mountDashboard(sample);
+    expect(wrapper.get('[data-testid="coverage-rooms"]').text()).toContain('—');
+    expect(wrapper.get('[data-testid="coverage-headline"]').text()).toBe('ใช้ข้อมูลครบ 100%');
+    wrapper.unmount();
+  });
+
   it('switches lookup to a teacher, filters the mini grid, and persists the choice in the URL', async () => {
     const tables = structuredClone(mockData.tables);
     tables.teachers = Object.keys(mock.teachers).reverse().map((id) => ({ 'รหัสครู': id }));
