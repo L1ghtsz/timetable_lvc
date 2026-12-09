@@ -134,6 +134,11 @@ def test_pdf_layout_header_lunch_and_footer_year():
             super().__init__(orientation="L", unit="mm", format="A4")
             self.drawn_lines = []
             self.drawn_texts = []
+            self.drawn_rects = []
+
+        def rect(self, x, y, w, h, style=None, *args, **kwargs):
+            self.drawn_rects.append((x, y, w, h, style))
+            super().rect(x, y, w, h, style, *args, **kwargs)
 
         def line(self, x1, y1, x2, y2):
             self.drawn_lines.append((x1, y1, x2, y2))
@@ -161,6 +166,14 @@ def test_pdf_layout_header_lunch_and_footer_year():
     assert term_y - title_y >= 6.5
     assert any(t == "วิทยาลัยการอาชีพแพร่ · ภาคเรียนที่ 2/2569" for _, _, t in pdf.drawn_texts)
     assert any("(682191001)" in t for _, _, t in pdf.drawn_texts)
+    # College name centred in the band; no top-right badge; lesson block fills its whole cell.
+    from engine.timetable.pdf import RIGHT, TEACH_WIDTH
+    college_x = next(x for x, y, t in pdf.drawn_texts if t == "วิทยาลัยการอาชีพแพร่" and y < 17)
+    pdf.set_font("Sarabun", "B", 13)
+    assert abs(college_x + pdf.get_string_width("วิทยาลัยการอาชีพแพร่") / 2 - (LEFT + RIGHT) / 2) < 1
+    assert not any("ตารางสอนประจำครู" in t for _, _, t in pdf.drawn_texts)
+    body_top = TABLE_TOP + HEADER_HEIGHT
+    assert (LEFT + DAY_WIDTH, body_top, TEACH_WIDTH, DAY_HEIGHT, "DF") in pdf.drawn_rects
 
     lunch_left = LEFT + DAY_WIDTH + 4 * ((285 - LEFT - DAY_WIDTH - LUNCH_WIDTH) / 8)
     lunch_right = lunch_left + LUNCH_WIDTH
