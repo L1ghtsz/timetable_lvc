@@ -59,8 +59,8 @@ describe('nextStep(jobState, page)', () => {
 
   it('handles timetable ready state', () => {
     expect(nextStep({ status: 'ready' }, 'home')).toMatchObject({ label: 'ดาวน์โหลด PDF ทั้งหมด', action: 'pdf' });
-    expect(nextStep({ status: 'ready' }, 'upload')).toMatchObject({ label: 'ดูตารางสอน', action: 'timetable' });
-    expect(nextStep({ status: 'ready' }, 'data')).toMatchObject({ label: 'ดูตารางสอน', action: 'timetable' });
+    expect(nextStep({ status: 'ready' }, 'upload')).toMatchObject({ label: 'ดูตารางเรียน', action: 'timetable' });
+    expect(nextStep({ status: 'ready' }, 'data')).toMatchObject({ label: 'ดูตารางเรียน', action: 'timetable' });
     expect(nextStep({ status: 'ready' }, 'timetable')).toMatchObject({ label: 'ดาวน์โหลด PDF ทั้งหมด', action: 'pdf' });
   });
 

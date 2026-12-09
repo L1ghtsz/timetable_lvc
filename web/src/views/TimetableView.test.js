@@ -216,3 +216,23 @@ describe('TimetableView filters', () => {
     empty.wrapper.unmount();
   });
 });
+
+describe('TimetableView without data', () => {
+  it('shows the "ตารางเรียน" heading and an empty 5-day grid, and calls no API', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/timetable');
+    await router.isReady();
+    const wrapper = mount(TimetableView, { global: { plugins: [router] } });
+    await flushPromises();
+
+    expect(wrapper.get('h1').text()).toBe('ตารางเรียน');
+    const empty = wrapper.get('[data-testid="timetable-empty"]');
+    expect(empty.text()).toContain('ยังไม่มีข้อมูล');
+    expect(empty.findAll('tbody tr')).toHaveLength(5);
+    expect(empty.findAll('td.cell-empty')).toHaveLength(40);
+    expect(empty.text()).toContain('คาบ 8');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});

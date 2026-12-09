@@ -49,7 +49,7 @@ export function nextStep(jobState, page) {
     if (page === 'home' || page === 'timetable') {
       return { label: 'ดาวน์โหลด PDF ทั้งหมด', action: 'pdf', icon: 'pdf' };
     }
-    return { label: 'ดูตารางสอน', action: 'timetable', icon: 'timetable' };
+    return { label: 'ดูตารางเรียน', action: 'timetable', icon: 'timetable' };
   }
 
   return null;

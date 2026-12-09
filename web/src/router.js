@@ -9,6 +9,7 @@ export const routes = [
   { path: '/', name: 'home', component: DashboardView },
   { path: '/upload', name: 'upload', component: UploadView, props: (route) => ({ lost: route.query.lost === '1' }) },
   { path: '/data', name: 'data-home', component: DataView },
+  { path: '/timetable', name: 'timetable-empty', component: TimetableView },
   { path: '/jobs/:id', name: 'timetable', component: TimetableView, props: true },
   { path: '/jobs/:id/data', name: 'data', component: DataView, props: true },
   { path: '/jobs/:id/dashboard', name: 'dashboard', component: DashboardView, props: true },

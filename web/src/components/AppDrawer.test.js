@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 describe('AppDrawer', () => {
-  it('opens with menu button and closes with backdrop, close button, and Escape; disables steps 2-4 without a job', async () => {
+  it('opens with menu button and closes with backdrop, close button, and Escape; disables step 2 and keeps the timetable open without a job', async () => {
     vi.stubGlobal('localStorage', memoryStorage());
     forgetLastJob();
     clearJobMeta();
@@ -46,29 +46,27 @@ describe('AppDrawer', () => {
     const navText = w.get('#app-drawer nav').text();
     const idxHome = navText.indexOf('หน้าหลัก');
     const idx1 = navText.indexOf('นำเข้าไฟล์');
-    const idx2 = navText.indexOf('ตรวจและแก้ข้อมูล');
-    const idx3 = navText.indexOf('จัดตาราง');
-    const idx4 = navText.indexOf('ตารางสอนและ PDF');
+    const idx2 = navText.indexOf('ตรวจข้อมูล');
+    const idx3 = navText.indexOf('ตารางเรียนและ PDF');
     const idxTpl = navText.indexOf('ดาวน์โหลดแม่แบบ .xlsx');
     expect(idxHome).toBeGreaterThanOrEqual(0);
     expect(idx1).toBeGreaterThan(idxHome);
     expect(idx2).toBeGreaterThan(idx1);
     expect(idx3).toBeGreaterThan(idx2);
-    expect(idx4).toBeGreaterThan(idx3);
-    expect(idxTpl).toBeGreaterThan(idx4);
+    expect(idxTpl).toBeGreaterThan(idx3);
+    // The separate "จัดตาราง" menu is gone; solving lives under step 2 and needs a job.
+    expect(navText).not.toContain('3จัดตาราง');
+    expect(w.find('[data-testid="nav-solve-btn"]').exists()).toBe(false);
 
-    // Disabled steps 2, 3, 4 are focusable with aria-disabled and aria-describedby
-    for (const [testid, reasonId] of [
-      ['nav-data-disabled', 'step-2-reason'],
-      ['nav-step-3-disabled', 'step-3-reason'],
-      ['nav-timetable-disabled', 'step-4-reason'],
-    ]) {
-      const el = w.get(`[data-testid="${testid}"]`);
-      expect(el.attributes('tabindex')).toBe('0');
-      expect(el.attributes('aria-disabled')).toBe('true');
-      expect(el.attributes('aria-describedby')).toBe(reasonId);
-      expect(w.get(`#${reasonId}`).text()).toContain('นำเข้าไฟล์ก่อน');
-    }
+    // Disabled step 2 is focusable with aria-disabled and aria-describedby
+    const el = w.get('[data-testid="nav-data-disabled"]');
+    expect(el.attributes('tabindex')).toBe('0');
+    expect(el.attributes('aria-disabled')).toBe('true');
+    expect(el.attributes('aria-describedby')).toBe('step-2-reason');
+    expect(w.get('#step-2-reason').text()).toContain('นำเข้าไฟล์ก่อน');
+
+    // The timetable menu stays open and leads to the empty grid page
+    expect(w.get('[data-testid="nav-timetable"]').attributes('href')).toBe('/timetable');
 
     // Open and close via backdrop
     await menuBtn.trigger('click');
@@ -114,7 +112,7 @@ describe('AppDrawer', () => {
 
     // Done marks appear for completed job
     expect(w.find('[data-testid="step-1-done"]').text()).toContain('เสร็จแล้ว');
-    expect(w.find('[data-testid="step-4-done"]').text()).toContain('เสร็จแล้ว');
+    expect(w.find('[data-testid="step-3-done"]').text()).toContain('เสร็จแล้ว');
 
     // Closed on non-data page
     const toggle = w.get('[data-testid="data-dropdown-toggle"]');
@@ -150,6 +148,33 @@ describe('AppDrawer', () => {
     updateJobCounts('job-1', updatedTables, mockData.validation);
     await flushPromises();
     expect(w.get('[data-testid="sidebar-table-teachers"]').text()).toContain(String(updatedTables.teachers.length));
+
+    w.unmount();
+  });
+
+  it('starts solving from the step-2 button and opens the dashboard', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const fetchMock = vi.fn(async (url) => {
+      if (url === '/api/data/schema') return new Response(JSON.stringify(mockData.schema), { status: 200 });
+      if (url.startsWith('/api/data/')) return new Response(JSON.stringify({ tables: mockData.tables, validation: mockData.validation, has_result: false }), { status: 200 });
+      if (url.startsWith('/api/result/')) return new Response(JSON.stringify({ status: 'not_started' }), { status: 200 });
+      return new Response('{}', { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    setLastJob('job-1');
+
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/upload');
+    await router.isReady();
+    const w = mount(App, { global: { plugins: [router] } });
+    await flushPromises();
+
+    const btn = w.get('[data-testid="nav-solve-btn"]');
+    expect(btn.text()).toContain('จัดตาราง');
+    await btn.trigger('click');
+    await flushPromises();
+    expect(fetchMock.mock.calls.some(([url, init]) => url.startsWith('/api/solve') && init?.method === 'POST')).toBe(true);
+    expect(router.currentRoute.value.path).toBe('/jobs/job-1/dashboard');
 
     w.unmount();
   });

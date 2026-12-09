@@ -12,7 +12,8 @@ import StageProgress from '../components/StageProgress.vue';
 import IssueList from '../components/IssueList.vue';
 import DownloadAllDialog from '../components/DownloadAllDialog.vue';
 
-const props = defineProps({ id: { type: String, required: true } });
+// No id = nothing uploaded yet: the page shows an empty grid.
+const props = defineProps({ id: { type: String, default: '' } });
 const router = useRouter();
 const route = useRoute();
 const toast = useToast();
@@ -22,6 +23,15 @@ const VIEWS = [
   { key: 'teacher', label: 'รายครู', pdfLabel: 'ดาวน์โหลด PDF ครูท่านนี้', pickerLabel: 'เลือกครู', gridTitlePrefix: 'ตารางสอน' },
   { key: 'room', label: 'รายห้อง', pdfLabel: 'ดาวน์โหลด PDF ห้องนี้', pickerLabel: 'เลือกห้อง', gridTitlePrefix: 'ตารางใช้ห้อง' },
 ];
+const EMPTY_GRID = {
+  days: ['จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์'],
+  periods: [
+    ...[1, 2, 3, 4].map((n) => ({ period: n, start_time: `${String(n + 7).padStart(2, '0')}:00`, end_time: `${String(n + 8).padStart(2, '0')}:00`, type: 'teach' })),
+    { period: null, start_time: '12:00', end_time: '13:00', type: 'lunch' },
+    ...[5, 6, 7, 8].map((n) => ({ period: n, start_time: `${n + 8}:00`, end_time: `${n + 9}:00`, type: 'teach' })),
+  ],
+  entries: [],
+};
 const result = ref(null);
 const groupRows = ref([]);
 const validView = (value) => VIEWS.some((item) => item.key === value);
@@ -151,6 +161,7 @@ async function runNextStep() {
 }
 
 onMounted(() => {
+  if (!props.id) return;
   setLastJob(props.id);
   getJobData(props.id).then((data) => {
     groupRows.value = Array.isArray(data?.tables?.student_groups) ? data.tables.student_groups : [];
@@ -170,7 +181,7 @@ onUnmounted(() => poller?.stop());
   <div class="space-y-6">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-bold leading-[1.35] text-text-primary">ตารางสอน</h1>
+        <h1 class="text-2xl font-bold leading-[1.35] text-text-primary">ตารางเรียน</h1>
         <p v-if="result" class="text-sm text-text-secondary">ภาคเรียนที่ {{ result.semester }}/{{ result.year }} · {{ result.college_name }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -197,13 +208,17 @@ onUnmounted(() => poller?.stop());
 
     <p v-if="error" role="alert" class="rounded-ctrl border border-error-border bg-error-bg p-3 text-sm text-error">{{ error }}</p>
 
-    <template v-if="result && !isDone">
-      <div v-if="result.status === 'not_started'" class="space-y-2 rounded-card border border-border bg-surface p-4">
-        <p class="font-bold text-text-primary">ยังไม่มีตารางสอน เริ่มจัดตารางจากข้อมูลที่นำเข้าไว้ได้เลย</p>
+    <section v-if="!id || result?.status === 'not_started'" data-testid="timetable-empty" class="space-y-4">
+      <div class="space-y-2 rounded-card border border-border bg-surface p-4">
+        <p class="font-bold text-text-primary">{{ id ? 'ยังไม่ได้จัดตาราง เริ่มจัดตารางจากข้อมูลที่นำเข้าไว้ได้เลย' : 'ยังไม่มีข้อมูล นำเข้าไฟล์ก่อน แล้วระบบจะจัดตารางเรียนลงในตารางนี้' }}</p>
         <a :href="pageHref('/upload')" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-ink underline">ไปหน้านำเข้าไฟล์</a>
       </div>
+      <TimetableGrid :result="EMPTY_GRID" />
+    </section>
+
+    <template v-if="result && !isDone && result.status !== 'not_started'">
       <StageProgress
-        v-else-if="!TERMINAL.includes(result.status)"
+        v-if="!TERMINAL.includes(result.status)"
         :status="result.status"
         :stage="result.stage"
         :stages="result.stages || []"

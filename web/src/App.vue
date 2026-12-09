@@ -15,9 +15,10 @@ const TITLES = {
   home: 'หน้าหลัก',
   dashboard: 'หน้าหลัก',
   upload: 'นำเข้าไฟล์',
-  data: 'ตรวจและแก้ข้อมูล',
-  'data-home': 'ตรวจและแก้ข้อมูล',
-  timetable: 'ตารางสอน',
+  data: 'ตรวจข้อมูล',
+  'data-home': 'ตรวจข้อมูล',
+  timetable: 'ตารางเรียน',
+  'timetable-empty': 'ตารางเรียน',
   'not-found': 'ไม่พบหน้าที่ต้องการ',
 };
 
