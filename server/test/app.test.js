@@ -151,6 +151,23 @@ describe("Express timetable server (fake engine)", () => {
     assert.equal(res.body.summary.total_hours, 342);
   });
 
+  it("result adds elapsed_sec while the engine is running", async () => {
+    const up = await request(ctx.app)
+      .post("/api/upload")
+      .attach("file", Buffer.from("PK\x03\x04dummy"), "school.zip");
+    const jobDir = path.join(ctx.jobsDir, up.body.job_id);
+    fs.writeFileSync(path.join(jobDir, "progress.json"), JSON.stringify({
+      status: "running", stages: [], started_at: Date.now() / 1000 - 5, time_limit: 60,
+    }));
+    const res = await request(ctx.app).get(`/api/result/${up.body.job_id}`);
+    assert.equal(res.body.time_limit, 60);
+    assert.ok(res.body.elapsed_sec >= 5 && res.body.elapsed_sec < 15, String(res.body.elapsed_sec));
+
+    fs.writeFileSync(path.join(jobDir, "progress.json"), JSON.stringify({ status: "queued", stages: [] }));
+    const queued = await request(ctx.app).get(`/api/result/${up.body.job_id}`);
+    assert.equal(queued.body.elapsed_sec, undefined);
+  });
+
   it("result returns progress then result", async () => {
     const up = await request(ctx.app)
       .post("/api/upload")

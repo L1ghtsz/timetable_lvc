@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 import uuid
 
 from engine.timetable.loader import load_upload
@@ -148,7 +149,8 @@ def main(argv=None) -> int:
                 return 1
             job.mkdir(parents=True, exist_ok=True)
             dataset = Dataset.from_json(dataset_path.read_text(encoding="utf-8"))
-            progress = {"status": "running", "stages": []}
+            # started_at + time_limit let the web draw a time-based progress bar.
+            progress = {"status": "running", "stages": [], "started_at": time.time(), "time_limit": args.time_limit}
             _write(job / "progress.json", progress)
 
             def on_progress(stage):

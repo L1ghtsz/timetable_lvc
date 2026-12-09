@@ -22,6 +22,28 @@ def test_cli_validate_and_solve(tmp_path):
     assert (job / "result.json").exists()
 
 
+def test_solve_progress_records_start_and_time_limit(tmp_path, monkeypatch):
+    from engine import cli
+
+    job = tmp_path / "job"
+    job.mkdir()
+    (job / "dataset.json").write_text("{}", encoding="utf-8")
+    seen = []
+    monkeypatch.setattr(cli.Dataset, "from_json", staticmethod(lambda _: object()))
+
+    def fake_pipeline(ds, time_limit, workers, seed, on_progress):
+        seen.append(json.loads((job / "progress.json").read_text(encoding="utf-8")))
+        return {"status": "feasible", "issues": []}
+
+    import engine.timetable.pipeline as pipeline
+    monkeypatch.setattr(pipeline, "run_pipeline", fake_pipeline)
+    assert cli.main(["solve", "--job", str(job), "--time-limit", "45"]) == 0
+    running = seen[0]
+    assert running["status"] == "running"
+    assert running["time_limit"] == 45
+    assert abs(running["started_at"] - __import__("time").time()) < 30
+
+
 def test_cli_bad_file_exit0_with_errors(tmp_path):
     bad = tmp_path / "bad.txt"
     bad.write_text("bad", encoding="utf-8")

@@ -330,7 +330,13 @@ export function createApp(config) {
     if (result) return res.json(result);
 
     const progress = await readJsonIfExists(path.join(jobDir, "progress.json"));
-    if (progress) return res.json(progress);
+    if (progress) {
+      // Server clock, not the browser's, so the progress bar is right even if the user's clock is off.
+      if (progress.status === "running" && Number.isFinite(progress.started_at)) {
+        progress.elapsed_sec = Math.max(0, Date.now() / 1000 - progress.started_at);
+      }
+      return res.json(progress);
+    }
 
     const validation = await readJsonIfExists(path.join(jobDir, "validation.json"));
     if (validation) {
