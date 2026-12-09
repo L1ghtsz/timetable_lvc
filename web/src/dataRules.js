@@ -184,6 +184,19 @@ export function refOptions(ref, allTables = {}, schema = {}) {
   return { options, targetLabel: tableLabel(ref.table, schema) };
 }
 
+// For each column that points at another table: Map(code -> name), so the table can show names instead of codes.
+export function refNames(tableSchema, allTables = {}, schema = {}) {
+  const out = {};
+  for (const ref of tableSchema?.refs || []) {
+    const names = new Map();
+    for (const { value, label } of refOptions(ref, allTables, schema).options) {
+      if (label !== value) names.set(value, label.slice(value.length + 3));
+    }
+    if (names.size) out[ref.column] = names;
+  }
+  return out;
+}
+
 export function rowSummary(row, tableSchema) {
   const cols = tableSchema?.key?.length ? tableSchema.key : (tableSchema?.columns || []).slice(0, 2).map((c) => c.name);
   const parts = cols.map((k) => String(row?.[k] ?? '').trim()).filter(Boolean);

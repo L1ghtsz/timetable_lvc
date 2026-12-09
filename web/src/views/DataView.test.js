@@ -507,6 +507,28 @@ describe('DataView', () => {
     w.unmount();
   });
 
+  it('shows course and room names instead of bare codes, and finds rows by name', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('fetch', makeDataFetch());
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data?table=course_rooms');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    const row = w.get('[data-testid="data-row-2"]').text();
+    expect(row).toContain('ภาษาไทยเพื่ออาชีพ');
+    expect(row).toContain('20000-1101');
+    expect(row).toContain('ห้องเรียน 101');
+    expect(row).toContain('R101');
+
+    await w.get('[aria-label="ค้นหาในตารางนี้"]').setValue('ห้องเรียน 101');
+    await flushPromises();
+    expect(w.findAll('[data-testid^="data-row-"]').length).toBeGreaterThan(0);
+    expect(w.get('[data-testid^="data-row-"]').text()).toContain('R101');
+    w.unmount();
+  });
+
   it('falls back safely for invalid table and row query values', async () => {
     vi.stubGlobal('localStorage', memoryStorage());
     vi.stubGlobal('fetch', makeDataFetch());

@@ -6,7 +6,7 @@ import {
   getDataSchema, getJobData, saveJobTable, createEmptyJob, exportJobExcel, startSolve,
 } from '../api.js';
 import { goTo } from '../nav.js';
-import { TABLE_ORDER, TABLE_FILTERS, tableLabel, findReferences, rowSummary } from '../dataRules.js';
+import { TABLE_ORDER, TABLE_FILTERS, tableLabel, findReferences, rowSummary, refNames } from '../dataRules.js';
 import IssueList from '../components/IssueList.vue';
 import DataRowDialog from '../components/DataRowDialog.vue';
 import DataDeleteDialog from '../components/DataDeleteDialog.vue';
@@ -85,6 +85,8 @@ const currentLabel = computed(() => tableLabel(activeTab.value, schema.value));
 const currentRows = computed(() => (activeTab.value === RULES_TAB ? [] : tables.value?.[activeTab.value] || []));
 const currentBucket = computed(() => issuesByTable.value[activeTab.value] || { errors: 0, warnings: 0, tableIssues: [], byRow: {} });
 const problemRowCount = computed(() => Object.keys(currentBucket.value.byRow).length);
+const currentRefNames = computed(() => refNames(currentSchema.value, tables.value, schema.value));
+const refName = (col, row) => currentRefNames.value[col]?.get(String(row?.[col] ?? '').trim()) || '';
 
 const activeFilterDefs = computed(() => TABLE_FILTERS[activeTab.value] || []);
 
@@ -147,7 +149,7 @@ const filteredRows = computed(() => {
     if (onlyProblems.value && rowIssues.length === 0) return;
     if (selectedFilters.value.some(({ def, value }) => !filterMatches(row, def, value))) return;
     if (q) {
-      const hay = cols.map((c) => String(row?.[c.name] ?? '')).join(' ').toLowerCase();
+      const hay = cols.map((c) => `${row?.[c.name] ?? ''} ${refName(c.name, row)}`).join(' ').toLowerCase();
       if (!hay.includes(q)) return;
     }
     const level = rowIssues.some((i) => i.level === 'error') ? 'error' : rowIssues.length ? 'warning' : '';
@@ -781,6 +783,10 @@ watch(
                       >
                         {{ item.row[col.name] }}
                       </span>
+                      <template v-else-if="refName(col.name, item.row)">
+                        <span class="block">{{ refName(col.name, item.row) }}</span>
+                        <span class="block text-xs text-text-muted">{{ item.row[col.name] }}</span>
+                      </template>
                       <template v-else>{{ item.row[col.name] || '—' }}</template>
                     </td>
                     <td class="whitespace-nowrap px-4 py-2.5 text-right align-top">
