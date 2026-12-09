@@ -1,4 +1,4 @@
-import { reactive } from 'vue';
+import { reactive, ref } from 'vue';
 import mockResult from './mock/result.json';
 
 export const LAST_JOB_KEY = 'lastJobId';
@@ -6,6 +6,16 @@ export const TERMINAL = ['optimal', 'feasible', 'infeasible', 'error'];
 export const LOST_MESSAGE = 'งานนี้หมดอายุหรือเซิร์ฟเวอร์เริ่มใหม่ กรุณาอัปโหลดใหม่';
 
 const FALLBACK = { 401: 'กรุณาใส่รหัสเข้าใช้งาน', 404: LOST_MESSAGE, 413: 'ไฟล์ใหญ่เกิน 5 MB' };
+
+function readSavedJob() {
+  try {
+    return typeof localStorage?.getItem === 'function' ? localStorage.getItem(LAST_JOB_KEY) || '' : '';
+  } catch {
+    return '';
+  }
+}
+
+export const lastJobId = ref(readSavedJob());
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -26,8 +36,19 @@ export function isLostJob(err) {
   return err instanceof ApiError && err.status === 404;
 }
 
+export function syncLastJob() {
+  lastJobId.value = readSavedJob();
+  return lastJobId.value;
+}
+
+export function setLastJob(id) {
+  lastJobId.value = id || '';
+  if (!isMock() && id && typeof localStorage?.setItem === 'function') localStorage.setItem(LAST_JOB_KEY, id);
+}
+
 export function forgetLastJob() {
-  localStorage.removeItem(LAST_JOB_KEY);
+  lastJobId.value = '';
+  if (typeof localStorage?.removeItem === 'function') localStorage.removeItem(LAST_JOB_KEY);
 }
 
 // Shared by all callers: one pending prompt, resolved by the dialog.
@@ -129,19 +150,28 @@ export function startSolve(jobId) {
   });
 }
 
-// Polls /api/result/:id every intervalMs until a terminal status. `done` resolves with the final result.
-export function pollResult(jobId, onUpdate, intervalMs = 1000) {
+// Polls /api/result/:id every intervalMs until a terminal status. Retries transient 5xx/network errors.
+export function pollResult(jobId, onUpdate, intervalMs = 1000, maxTransientErrors = 5) {
   let stopped = false;
   let timer = null;
+  let transientCount = 0;
   const done = new Promise((resolve, reject) => {
     const tick = async () => {
       try {
         const r = await apiFetch(`/api/result/${encodeURIComponent(jobId)}`);
         if (stopped) return;
+        transientCount = 0;
         onUpdate(r);
-        if (TERMINAL.includes(r.status)) return resolve(r);
+        if (TERMINAL.includes(r.status) || r.status === 'not_started') return resolve(r);
       } catch (err) {
-        if (!stopped) reject(err);
+        if (stopped) return;
+        const isTransient = !(err instanceof ApiError) || err.status >= 500;
+        if (isTransient && transientCount < maxTransientErrors) {
+          transientCount += 1;
+          timer = setTimeout(tick, intervalMs);
+          return;
+        }
+        reject(err);
         return;
       }
       timer = setTimeout(tick, intervalMs);

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { apiFetch, submitAccessCode, accessCodeState, ApiError } from './api.js';
+import { apiFetch, pollResult, submitAccessCode, accessCodeState, ApiError } from './api.js';
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -46,5 +46,27 @@ describe('apiFetch', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(404);
     expect(err.message).toBe('ไม่พบงานนี้ กรุณาอัปโหลดใหม่');
+  });
+
+  it('pollResult retries transient 500 errors and finishes when job completes', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ status: 'queued', stage: 'heuristic', stages: [] }))
+      .mockResolvedValueOnce(new Response('oops', { status: 500 }))
+      .mockResolvedValueOnce(json({ status: 'optimal', stage: 'done', stages: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const updates = [];
+    const p = pollResult('j1', (r) => updates.push(r.status), 1);
+    const final = await p.done;
+    expect(final.status).toBe('optimal');
+    expect(updates).toEqual(['queued', 'optimal']);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('pollResult stops immediately on 404 without retrying', async () => {
+    const fetchMock = vi.fn(async () => json({ detail: 'ไม่พบงานนี้ กรุณาอัปโหลดใหม่' }, 404));
+    vi.stubGlobal('fetch', fetchMock);
+    const p = pollResult('missing', () => {}, 1);
+    await expect(p.done).rejects.toMatchObject({ status: 404 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

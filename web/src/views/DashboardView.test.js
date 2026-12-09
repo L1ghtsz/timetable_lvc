@@ -19,4 +19,46 @@ describe('DashboardView', () => {
     expect(w.findAll('.chart-stub').length).toBeGreaterThanOrEqual(2);
     w.unmount();
   });
+
+  it('clash card uses the success seal at 0 and the error seal above 0', async () => {
+    const bad = structuredClone(mock);
+    bad.dashboard.cards.clashes = 2;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(mock), { status: 200 })));
+    const ok = mount(DashboardView, { props: { id: 'mock' } });
+    await flushPromises();
+    expect(ok.get('[data-testid="card-clashes"]').classes()).toContain('bg-success-bg');
+    ok.unmount();
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(bad), { status: 200 })));
+    const err = mount(DashboardView, { props: { id: 'mock' } });
+    await flushPromises();
+    expect(err.get('[data-testid="card-clashes"]').classes()).toContain('bg-error-bg');
+    err.unmount();
+  });
+
+  it('heatmap shows a row per group with a weekly total', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(mock), { status: 200 })));
+    const w = mount(DashboardView, { props: { id: 'mock' } });
+    await flushPromises();
+    expect(w.text()).toContain('682010101');
+    expect(w.text()).toContain('15 ชม.');
+    w.unmount();
+  });
+
+  it('B3: shows infeasible panel and issues instead of charts or clash card even when dashboard object exists', async () => {
+    const inf = structuredClone(mock);
+    inf.status = 'infeasible';
+    inf.entries = [];
+    inf.dashboard.cards.clashes = 212;
+    inf.issues = [{ level: 'error', table: 'teacher_locks', row: 2, message: 'ครูล็อกชนเวลาเดียวกัน' }];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(inf), { status: 200 })));
+    const w = mount(DashboardView, { props: { id: 'inf-job' } });
+    await flushPromises();
+    expect(w.find('[data-testid="dashboard-infeasible"]').exists()).toBe(true);
+    expect(w.text()).toContain('ไม่สามารถจัดตารางให้ตรงตามเงื่อนไขทั้งหมดได้');
+    expect(w.text()).toContain('ครูล็อกชนเวลาเดียวกัน');
+    expect(w.find('[data-testid="card-clashes"]').exists()).toBe(false);
+    expect(w.findAll('.chart-stub')).toHaveLength(0);
+    w.unmount();
+  });
 });

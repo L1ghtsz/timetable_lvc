@@ -12,14 +12,16 @@ describe('TimetableGrid', () => {
     expect(spanned.some((td) => td.text().includes('ระบบไฟฟ้ายานยนต์'))).toBe(true);
   });
 
-  it('TimetableGrid shows lunch column and activity style', () => {
+  it('TimetableGrid shows lunch column, sticky day header, and activity style', () => {
     const w = mount(TimetableGrid, { props: { result: mock, view: 'group', id: G1 } });
     expect(w.find('th.lunch-head').text()).toContain('พักเที่ยง');
     expect(w.findAll('td.cell-lunch')).toHaveLength(5);
     expect(w.find('td.cell-activity').text()).toContain('กิจกรรมแนะแนว');
+    expect(w.find('td.cell-activity').text()).toContain('กิจกรรม');
+    expect(w.find('tbody th.day-head').classes()).toContain('sticky');
   });
 
-  it('TimetableGrid switches group/teacher/room views', async () => {
+  it('TimetableGrid switches group/teacher/room views and hides repeated room in room view', async () => {
     const w = mount(TimetableGrid, { props: { result: mock, view: 'group', id: G1 } });
     expect(w.text()).toContain('ครูสุดา');
     await w.setProps({ view: 'teacher', id: 'T02' });
@@ -27,5 +29,6 @@ describe('TimetableGrid', () => {
     await w.setProps({ view: 'room', id: 'R201' });
     expect(w.text()).toContain('ครูวิไล');
     expect(w.text()).toContain('ปวช.2 การบัญชี (1)');
+    expect(w.find('td.cell-block').text()).not.toContain('ห้อง 201');
   });
 });

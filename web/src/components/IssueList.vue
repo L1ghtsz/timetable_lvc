@@ -22,8 +22,14 @@ function where(i) {
 
 <template>
   <ul v-if="issues.length" class="space-y-2">
-    <li v-for="(i, n) in issues" :key="n" class="rounded-lg border p-3 text-sm" :class="i.level === 'error' ? 'border-red-300 bg-red-50' : 'border-amber-300 bg-amber-50'">
-      <strong>{{ LEVEL[i.level] || 'แจ้งเตือน' }}</strong> · {{ where(i) }}<br />{{ i.message }}
+    <li
+      v-for="(i, n) in issues"
+      :key="n"
+      class="rounded-ctrl border border-l-4 p-3 text-sm"
+      :class="i.level === 'error' ? 'border-error-border border-l-error bg-error-bg text-text-primary' : 'border-warning-border border-l-warning bg-warning-bg text-text-primary'"
+    >
+      <strong :class="i.level === 'error' ? 'text-error' : 'text-warning'">{{ LEVEL[i.level] || 'แจ้งเตือน' }}</strong>
+      <span class="text-text-secondary"> · {{ where(i) }}</span><br />{{ i.message }}
     </li>
   </ul>
 </template>

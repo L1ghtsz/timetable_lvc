@@ -11,5 +11,5 @@ export function goTo(router, path) {
 
 export function goLost(router) {
   forgetLastJob();
-  return router.replace({ path: '/', query: isMock() ? { mock: '1', lost: '1' } : { lost: '1' } });
+  return router.replace({ path: '/upload', query: isMock() ? { mock: '1', lost: '1' } : { lost: '1' } });
 }

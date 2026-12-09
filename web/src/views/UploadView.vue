@@ -2,12 +2,13 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import {
-  TERMINAL, LOST_MESSAGE, LAST_JOB_KEY, isMock, isLostJob, forgetLastJob,
+  TERMINAL, LOST_MESSAGE, LAST_JOB_KEY, isMock, isLostJob, setLastJob, forgetLastJob,
   mockUpload, uploadFile, startSolve, pollResult, downloadFile,
 } from '../api.js';
 import { goTo, pageHref } from '../nav.js';
 import StageProgress from '../components/StageProgress.vue';
 import IssueList from '../components/IssueList.vue';
+import FileDropZone from '../components/FileDropZone.vue';
 
 const props = defineProps({ lost: { type: Boolean, default: false } });
 const router = useRouter();
@@ -23,6 +24,7 @@ const file = ref(null);
 const validation = ref(null);
 const summary = ref(null);
 const busy = ref(false);
+const downloadingTemplate = ref(false);
 const solving = ref(false);
 const progress = ref({ status: '', stage: '', stages: [] });
 const finished = ref(null);
@@ -30,6 +32,7 @@ const error = ref('');
 let poller = null;
 
 const canSolve = computed(() => !!jobId.value && validation.value?.ok !== false && !solving.value && !busy.value);
+const warningCount = computed(() => validation.value?.warnings?.length || 0);
 
 function checkFile(f) {
   const name = f.name.toLowerCase();
@@ -39,34 +42,52 @@ function checkFile(f) {
 }
 
 function applyUpload(res) {
+  poller?.stop();
+  solving.value = false;
   jobId.value = res.job_id;
   validation.value = res.validation;
   summary.value = res.summary;
   finished.value = null;
   progress.value = { status: '', stage: '', stages: [] };
   error.value = '';
-  if (!isMock()) localStorage.setItem(LAST_JOB_KEY, res.job_id);
+  setLastJob(res.job_id);
 }
 
 function applyProgress(r) {
+  if (r.status === 'not_started') {
+    solving.value = false;
+    finished.value = null;
+    progress.value = { status: '', stage: '', stages: [] };
+    if (r.validation) validation.value = r.validation;
+    if (r.summary) summary.value = r.summary;
+    return;
+  }
   progress.value = { status: r.status, stage: r.stage, stages: r.stages || [] };
   solving.value = !TERMINAL.includes(r.status);
   if (!solving.value) finished.value = r;
 }
 
-// Follows a job until it ends. Failure with a lost job clears the saved id.
-function follow(id, onSuccess) {
+// Follows a job until it ends. `navigateOnFinish` jumps when solved (or when a resumed running job finishes).
+function follow(id, navigateOnFinish) {
   poller?.stop();
-  poller = pollResult(id, applyProgress);
+  let sawActive = navigateOnFinish;
+  poller = pollResult(id, (r) => {
+    if (jobId.value !== id) return;
+    if (r.status === 'queued' || r.status === 'running') sawActive = true;
+    applyProgress(r);
+  });
   poller.done
     .then((r) => {
-      if (onSuccess && ['optimal', 'feasible'].includes(r.status)) goTo(router, `/jobs/${id}`);
+      if (jobId.value !== id) return;
+      if (sawActive && ['optimal', 'feasible'].includes(r.status)) goTo(router, `/jobs/${id}/dashboard`);
     })
     .catch((err) => {
+      if (jobId.value !== id) return;
       solving.value = false;
       if (isLostJob(err)) {
         forgetLastJob();
         jobId.value = '';
+        progress.value = { status: '', stage: '', stages: [] };
         error.value = LOST_MESSAGE;
       } else {
         error.value = err.message;
@@ -78,6 +99,8 @@ async function upload() {
   if (!file.value) return (error.value = 'กรุณาเลือกไฟล์ก่อน');
   const problem = checkFile(file.value);
   if (problem) return (error.value = problem);
+  poller?.stop();
+  solving.value = false;
   busy.value = true;
   error.value = '';
   try {
@@ -91,6 +114,7 @@ async function upload() {
 
 async function solve() {
   error.value = '';
+  finished.value = null;
   solving.value = true;
   progress.value = { status: 'queued', stage: '', stages: [] };
   try {
@@ -99,6 +123,7 @@ async function solve() {
     // 409 = already running (e.g. after refresh); keep following it.
     if (err.status !== 409) {
       solving.value = false;
+      progress.value = { status: '', stage: '', stages: [] };
       return (error.value = err.message);
     }
   }
@@ -106,11 +131,14 @@ async function solve() {
 }
 
 async function template() {
+  downloadingTemplate.value = true;
   error.value = '';
   try {
     await downloadFile('/api/template', 'template.xlsx');
   } catch (err) {
-    error.value = err.message;
+    if (!solving.value) error.value = err.message;
+  } finally {
+    downloadingTemplate.value = false;
   }
 }
 
@@ -119,6 +147,7 @@ onMounted(() => {
   const saved = localStorage.getItem(LAST_JOB_KEY);
   if (saved) {
     jobId.value = saved;
+    setLastJob(saved);
     follow(saved, false);
   }
 });
@@ -127,46 +156,90 @@ onUnmounted(() => poller?.stop());
 
 <template>
   <div class="space-y-6">
-    <h1 class="text-2xl font-bold">อัปโหลดข้อมูลและจัดตาราง</h1>
+    <h1 class="text-2xl font-bold leading-[1.35] text-text-primary">อัปโหลดข้อมูลและจัดตาราง</h1>
 
-    <p v-if="props.lost && !jobId" role="alert" class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">{{ LOST_MESSAGE }}</p>
-    <p v-if="error" role="alert" class="rounded-lg border border-red-300 bg-red-50 p-3 text-sm">{{ error }}</p>
+    <p v-if="props.lost && !jobId" role="alert" class="rounded-ctrl border border-warning-border bg-warning-bg p-3 text-sm text-warning">{{ LOST_MESSAGE }}</p>
+    <p v-if="error" role="alert" class="rounded-ctrl border border-error-border bg-error-bg p-3 text-sm text-error">{{ error }}</p>
 
-    <section class="rounded-xl border border-border bg-white p-4 space-y-3">
-      <h2 class="font-bold">1. เลือกไฟล์ข้อมูล (.zip หรือ .xlsx ไม่เกิน {{ MAX_MB }} MB)</h2>
+    <section class="space-y-3 rounded-card border border-border bg-bg-surface p-4 shadow-card">
+      <h2 class="text-lg font-bold text-text-primary">1. เลือกไฟล์ข้อมูล (.zip หรือ .xlsx ไม่เกิน {{ MAX_MB }} MB)</h2>
+      <FileDropZone v-model="file" :max-mb="MAX_MB" :disabled="busy || solving" @update:model-value="$event && (error = '')" />
       <div class="flex flex-wrap items-center gap-3">
-        <input type="file" accept=".zip,.xlsx" aria-label="ไฟล์ข้อมูล" @change="file = $event.target.files?.[0] || null" />
-        <button type="button" class="rounded-md bg-primary px-4 py-2 text-white disabled:opacity-50" :disabled="busy" @click="upload">
+        <button
+          type="button"
+          data-testid="upload-btn"
+          class="min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          :disabled="busy || solving"
+          @click="upload"
+        >
           {{ busy ? 'กำลังตรวจข้อมูล…' : 'อัปโหลดและตรวจข้อมูล' }}
         </button>
-        <button type="button" class="rounded-md border border-border px-4 py-2" @click="template">ดาวน์โหลดแม่แบบ .xlsx</button>
+        <button
+          type="button"
+          class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary hover:bg-bg-subtle disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          :disabled="downloadingTemplate"
+          @click="template"
+        >
+          {{ downloadingTemplate ? 'กำลังสร้างแม่แบบ…' : 'ดาวน์โหลดแม่แบบ .xlsx' }}
+        </button>
       </div>
+      <p class="text-xs text-text-muted">หากส่งออก CSV จาก Excel ให้เลือก CSV UTF-8 เพื่อไม่ให้ภาษาไทยเพี้ยน</p>
+      <details class="rounded-ctrl border border-border bg-bg-page px-3 py-2 text-sm text-text-secondary">
+        <summary class="cursor-pointer font-semibold text-text-primary">วิธีล็อกครูผู้สอนในไฟล์แม่แบบ (แผ่นงาน teacher_locks)</summary>
+        <ul class="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed">
+          <li><strong>ถ้าเว้นว่างไว้:</strong> ระบบจะเลือกครูที่สอนวิชานั้นได้ให้อัตโนมัติและเกลี่ยภาระสอนให้สมดุล</li>
+          <li><strong>ถ้าต้องการระบุครูเอง:</strong> เพิ่มแถวในแผ่นงาน <code>teacher_locks</code> ด้วยคอลัมน์ <code>รหัสกลุ่มเรียน</code>, <code>คีย์รายวิชา</code> และ <code>รหัสครู</code></li>
+          <li><strong>การตรวจสอบ:</strong> รหัสไม่พบในตารางหลักจะแจ้งข้อผิดพลาด (สีแดง) ส่วนครูนอกรายชื่อใน <code>teacher_courses</code> จะแจ้งคำเตือนแต่ยังคงล็อกให้ตามที่ระบุ</li>
+        </ul>
+      </details>
     </section>
 
-    <section v-if="validation" class="rounded-xl border border-border bg-white p-4 space-y-3">
-      <h2 class="font-bold">2. ผลการตรวจข้อมูล</h2>
-      <dl v-if="summary" class="grid grid-cols-2 gap-2 sm:grid-cols-4 text-sm">
-        <div v-for="[key, label] in SUMMARY" :key="key" class="rounded-md bg-slate-50 p-2">
-          <dt class="text-slate-500">{{ label }}</dt>
-          <dd class="font-bold">{{ summary[key] }}</dd>
+    <section v-if="validation" class="space-y-3 rounded-card border border-border bg-bg-surface p-4 shadow-card">
+      <h2 class="text-lg font-bold text-text-primary">2. ผลการตรวจข้อมูล</h2>
+      <p
+        v-if="validation.ok !== false"
+        role="status"
+        class="rounded-ctrl border border-success-border bg-success-bg px-3 py-2 text-sm font-semibold text-success"
+      >
+        {{ warningCount ? `ตรวจข้อมูลผ่านแล้ว พร้อมจัดตารางสอน (มีคำเตือน ${warningCount} รายการ)` : 'ตรวจข้อมูลผ่านแล้ว พร้อมจัดตารางสอน' }}
+      </p>
+      <dl v-if="summary" class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+        <div
+          v-for="[key, label] in SUMMARY"
+          :key="key"
+          class="rounded-ctrl p-2.5"
+          :class="key === 'locks' && summary[key] > 0 ? 'border border-lock-border bg-lock-bg' : 'bg-bg-subtle'"
+        >
+          <dt class="text-xs text-text-secondary">{{ label }}</dt>
+          <dd class="font-bold tabular-nums" :class="key === 'locks' && summary[key] > 0 ? 'text-lock-text' : 'text-text-primary'">
+            {{ key === 'locks' ? (summary[key] === 0 ? '0 (เลือกอัตโนมัติ)' : `${summary[key]} รายการ`) : summary[key] }}
+          </dd>
         </div>
       </dl>
-      <p v-if="validation.ok === false" class="text-sm font-bold text-red-700">ยังจัดตารางไม่ได้ กรุณาแก้ข้อผิดพลาดด้านล่างแล้วอัปโหลดใหม่</p>
+      <p v-if="validation.ok === false" class="text-sm font-bold text-error">ยังจัดตารางไม่ได้ กรุณาแก้ข้อผิดพลาดด้านล่างแล้วอัปโหลดใหม่</p>
       <IssueList :issues="[...(validation.errors || []), ...(validation.warnings || [])]" />
     </section>
 
-    <section v-if="jobId" class="rounded-xl border border-border bg-white p-4 space-y-3">
-      <h2 class="font-bold">3. จัดตาราง</h2>
-      <button type="button" data-testid="solve-btn" class="rounded-md bg-primary px-4 py-2 text-white disabled:opacity-50" :disabled="!canSolve" @click="solve">
+    <section v-if="jobId" class="space-y-3 rounded-card border border-border bg-bg-surface p-4 shadow-card">
+      <h2 class="text-lg font-bold text-text-primary">{{ validation ? '3. จัดตาราง' : 'งานจัดตารางล่าสุด' }}</h2>
+      <button
+        type="button"
+        data-testid="solve-btn"
+        class="min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        :disabled="!canSolve"
+        @click="solve"
+      >
         {{ solving ? 'กำลังจัดตาราง…' : 'จัดตาราง' }}
       </button>
       <StageProgress v-if="solving || progress.status" :status="progress.status" :stage="progress.stage" :stages="progress.stages" />
       <div v-if="finished && !solving && finished.status !== 'optimal' && finished.status !== 'feasible'" class="space-y-2">
-        <p class="text-sm font-bold text-red-700">{{ finished.status === 'infeasible' ? 'จัดตารางไม่ได้ ตามสาเหตุด้านล่าง' : 'เกิดข้อผิดพลาดระหว่างจัดตาราง' }}</p>
+        <p class="text-sm font-bold text-error">
+          {{ finished.status === 'infeasible' ? 'จัดตารางไม่ได้ ตามสาเหตุด้านล่าง' : (finished.detail || 'เกิดข้อผิดพลาดระหว่างจัดตาราง') }}
+        </p>
         <IssueList :issues="finished.issues || []" />
       </div>
       <p v-if="finished && (finished.status === 'optimal' || finished.status === 'feasible') && !solving">
-        <a :href="pageHref(`/jobs/${jobId}`)" class="font-bold text-primary underline">ดูตารางล่าสุด</a>
+        <a :href="pageHref(`/jobs/${jobId}`)" class="inline-flex min-h-[44px] items-center font-bold text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">ดูตารางล่าสุด</a>
       </p>
     </section>
   </div>

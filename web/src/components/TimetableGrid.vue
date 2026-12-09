@@ -7,6 +7,14 @@ const props = defineProps({
   id: { type: String, default: '' },
 });
 
+const DAY_STRIPE = {
+  'จันทร์': 'var(--color-day-mon)',
+  'อังคาร': 'var(--color-day-tue)',
+  'พุธ': 'var(--color-day-wed)',
+  'พฤหัสบดี': 'var(--color-day-thu)',
+  'ศุกร์': 'var(--color-day-fri)',
+};
+
 const matches = (e) =>
   props.view === 'teacher' ? e.teacher_id === props.id : props.view === 'room' ? e.room_id === props.id : e.group_id === props.id;
 
@@ -52,31 +60,48 @@ const rows = computed(() =>
 </script>
 
 <template>
-  <div class="overflow-x-auto">
-    <table class="timetable w-full min-w-[56rem] border-collapse text-sm">
-      <thead>
-        <tr>
-          <th class="day-head">วัน</th>
-          <template v-for="p in result.periods" :key="p.period ?? 'lunch'">
-            <th v-if="p.type === 'lunch'" class="lunch-head">พักเที่ยง<br /><small>{{ p.start_time }}–{{ p.end_time }}</small></th>
-            <th v-else>คาบ {{ p.period }}<br /><small>{{ p.start_time }}–{{ p.end_time }}</small></th>
-          </template>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in rows" :key="row.day">
-          <th class="day-head">{{ row.day }}</th>
-          <template v-for="(c, i) in row.cells" :key="i">
-            <td v-if="c.kind === 'lunch'" class="cell-lunch"></td>
-            <td v-else-if="c.kind === 'empty'" class="cell-empty">—</td>
-            <td v-else :colspan="c.span" :data-span="c.span" class="cell-block" :class="{ 'cell-activity': c.activity }">
-              <div class="font-bold">{{ c.title }}</div>
-              <div>{{ c.sub }}</div>
-              <div class="text-slate-500">{{ c.room }}</div>
-            </td>
-          </template>
-        </tr>
-      </tbody>
-    </table>
+  <div class="space-y-2">
+    <p class="inline-block rounded-pill bg-bg-subtle px-3 py-1 text-xs font-semibold text-text-secondary md:hidden">
+      เลื่อนซ้าย–ขวาเพื่อดูคาบ 1–8
+    </p>
+    <div class="overflow-x-auto rounded-card border border-border bg-bg-surface shadow-card">
+      <table class="timetable w-full min-w-[58rem] border-separate border-spacing-0 text-sm">
+        <thead>
+          <tr>
+            <th class="day-head sticky left-0 z-20 min-w-[4.75rem] shadow-[2px_0_4px_rgba(15,23,42,0.06)]">วัน</th>
+            <template v-for="p in result.periods" :key="p.period ?? 'lunch'">
+              <th v-if="p.type === 'lunch'" class="lunch-head whitespace-nowrap">
+                พักเที่ยง<br /><small class="tabular-nums">12–13</small>
+              </th>
+              <th v-else class="whitespace-nowrap">
+                คาบ {{ p.period }}<br /><small class="tabular-nums">{{ p.start_time }}–{{ p.end_time }}</small>
+              </th>
+            </template>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in rows" :key="row.day">
+            <th
+              class="day-head sticky left-0 z-10 min-w-[4.75rem] whitespace-nowrap shadow-[2px_0_4px_rgba(15,23,42,0.06)]"
+              :style="DAY_STRIPE[row.day] ? { boxShadow: `inset 4px 0 0 ${DAY_STRIPE[row.day]}, 2px 0 4px rgba(15,23,42,0.06)` } : undefined"
+            >
+              {{ row.day }}
+            </th>
+            <template v-for="(c, i) in row.cells" :key="i">
+              <td v-if="c.kind === 'lunch'" class="cell-lunch"></td>
+              <td v-else-if="c.kind === 'empty'" class="cell-empty">—</td>
+              <td v-else :colspan="c.span" :data-span="c.span" class="cell-block" :class="{ 'cell-activity': c.activity }">
+                <div v-if="c.activity" class="mb-1 inline-block rounded-pill bg-activity-badge-bg px-2 py-0.5 text-[11px] font-semibold text-activity-text">
+                  กิจกรรม
+                </div>
+                <div class="font-bold leading-[1.35]" :class="c.activity ? 'text-activity-text' : 'text-text-primary'">{{ c.title }}</div>
+                <div class="text-xs leading-[1.4] text-text-secondary">{{ c.sub }}</div>
+                <div v-if="view !== 'room'" class="text-xs leading-[1.4] text-text-muted">{{ c.room }}</div>
+              </td>
+            </template>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
