@@ -15,10 +15,11 @@ PAGE_WIDTH, PAGE_HEIGHT = 297, 210
 LEFT, RIGHT, TABLE_TOP = 12, 285, 34.5
 DAY_WIDTH, LUNCH_WIDTH, HEADER_HEIGHT, DAY_HEIGHT = 24, 11.5, 16, 25.0
 TEACH_WIDTH = (RIGHT - LEFT - DAY_WIDTH - LUNCH_WIDTH) / 8
-# Same palette as the web timetable (web/src/style.css): navy headings, light data cells.
-INK, INK_DARK, INK_ACTIVE, INK_SOFT = (31, 45, 92), (15, 23, 54), (52, 68, 122), (232, 235, 243)
-TEXT, GRID, ZEBRA, BREAK, WHITE = (75, 82, 96), (203, 210, 224), (241, 246, 252), (230, 234, 242), (255, 255, 255)
-BLOCK, ACTIVITY, ACTIVITY_ACCENT, ACTIVITY_TEXT = (228, 233, 245), (236, 253, 245), (5, 150, 105), (6, 95, 70)
+# Same blue-pink palette as the web (web/src/style.css): blue headings, light blue/pink cells.
+INK, INK_DARK, INK_ACTIVE, INK_SOFT = (27, 111, 181), (18, 74, 124), (18, 74, 124), (228, 240, 250)
+PINK, PINK_TEXT = (192, 48, 110), (157, 42, 94)
+TEXT, GRID, ZEBRA, BREAK, WHITE = (75, 82, 96), (203, 218, 235), (243, 248, 254), (252, 238, 245), (255, 255, 255)
+BLOCK, ACTIVITY, ACTIVITY_ACCENT, ACTIVITY_TEXT = (226, 237, 248), (236, 253, 245), (5, 150, 105), (6, 95, 70)
 DAY_STRIPES = ((234, 179, 8), (236, 72, 153), (22, 163, 74), (124, 92, 170), (58, 124, 165))
 THAI_MARKS = set("\u0e31\u0e34\u0e35\u0e36\u0e37\u0e38\u0e39\u0e3a\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c\u0e4d\u0e4e")
 
@@ -77,15 +78,17 @@ def _period_columns():
 
 
 def _draw_header(pdf, result, view, title):
-    # Navy band with the college name centred. White text on navy keeps it apart from the data.
+    # Blue band with the college name centred, pink edge like the web's selected menu.
     pdf.set_fill_color(*INK)
     pdf.rect(LEFT, 7, RIGHT - LEFT, 10, style="F")
+    pdf.set_fill_color(*PINK)
+    pdf.rect(LEFT, 17, RIGHT - LEFT, 0.8, style="F")
     pdf.set_text_color(*WHITE)
     pdf.set_font("Sarabun", "B", 13)
     college = wrap_and_truncate(pdf, _college_name(result), RIGHT - LEFT - 8, 1)[0]
     pdf.text((LEFT + RIGHT - pdf.get_string_width(college)) / 2, 13.8, college)
     # Title and term below the band.
-    pdf.set_text_color(*INK)
+    pdf.set_text_color(*INK_DARK)
     pdf.set_font("Sarabun", "B", 16)
     title_line = wrap_and_truncate(pdf, title, RIGHT - LEFT, 1)[0]
     pdf.text(LEFT, 24.5, title_line)
@@ -134,7 +137,7 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
     for _, width, _ in cols:
         x_positions.append(x_positions[-1] + width)
     header_y = TABLE_TOP
-    # Navy header row with white bold text: headings read apart from the data cells.
+    # Blue header row with white bold text: headings read apart from the data cells.
     pdf.set_fill_color(*INK)
     pdf.rect(LEFT, header_y, RIGHT - LEFT, HEADER_HEIGHT, style="F")
     pdf.set_text_color(*WHITE)
@@ -178,11 +181,14 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
         pdf.set_fill_color(*DAY_STRIPES[row % len(DAY_STRIPES)])
         pdf.rect(LEFT, y, 1.8, DAY_HEIGHT, style="F")
         pdf.set_font("Sarabun", "B", 11)
-        pdf.set_text_color(*INK)
+        pdf.set_text_color(*INK_DARK)
         pdf.text(LEFT + 1.8 + (DAY_WIDTH - 1.8 - pdf.get_string_width(day)) / 2, y + 14, day)
         lunch_x = x_positions[5]
         pdf.set_fill_color(*BREAK)
         pdf.rect(lunch_x, y, LUNCH_WIDTH, DAY_HEIGHT, style="F")
+        pdf.set_font("Sarabun", "B", 7)
+        pdf.set_text_color(*PINK_TEXT)
+        pdf.text(lunch_x + (LUNCH_WIDTH - pdf.get_string_width("พักเที่ยง")) / 2, y + 14, "พักเที่ยง")
     pdf.set_draw_color(*GRID)
     pdf.set_line_width(0.12)
     for x in x_positions:
@@ -225,7 +231,7 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
             subject = line_index == 0
             font_size = 7.0 if subject else 6.1
             pdf.set_font("Sarabun", "B" if subject else "", font_size)
-            pdf.set_text_color(*((ACTIVITY_TEXT if activity else INK) if subject else TEXT))
+            pdf.set_text_color(*((ACTIVITY_TEXT if activity else INK_DARK) if subject else TEXT))
             max_lines = 3 if subject else (2 if text.startswith("กลุ่ม:") else 1)
             wrapped = wrap_and_truncate(pdf, text, width - 3, max_lines)
             for line in wrapped:
