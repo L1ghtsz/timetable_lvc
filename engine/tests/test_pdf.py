@@ -14,7 +14,7 @@ def ref_result():
     teachers = {f"T{i:02d}": f"ครูตัวอย่าง {i}" for i in range(1, 24)}
     rooms = {f"R{i:02d}": f"ห้อง {i}" for i in range(1, 26)}
     return {
-        "college_name": "วิทยาลัยตัวอย่าง", "semester": "2", "year": "2569",
+        "college_name": "วิทยาลัยการอาชีพแพร่", "semester": "2", "year": "2569",
         "days": ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"],
         "periods": [], "groups": groups, "teachers": teachers, "rooms": rooms,
         "courses": {"C1": "ภาษาไทย"},
@@ -159,7 +159,7 @@ def test_pdf_layout_header_lunch_and_footer_year():
     title_y = next(y for _, y, t in pdf.drawn_texts if t == "ห้องปฏิบัติการ")
     term_y = next(y for _, y, t in pdf.drawn_texts if t == "ภาคเรียนที่ 2/2569")
     assert term_y - title_y >= 6.5
-    assert any(t == "วิทยาลัยตัวอย่าง · ภาคเรียนที่ 2/2569" for _, _, t in pdf.drawn_texts)
+    assert any(t == "วิทยาลัยการอาชีพแพร่ · ภาคเรียนที่ 2/2569" for _, _, t in pdf.drawn_texts)
     assert any("(682191001)" in t for _, _, t in pdf.drawn_texts)
 
     lunch_left = LEFT + DAY_WIDTH + 4 * ((285 - LEFT - DAY_WIDTH - LUNCH_WIDTH) / 8)

@@ -77,22 +77,17 @@ def _period_columns():
 
 
 def _draw_header(pdf, result, view, title):
-    # Navy band: who and what kind of timetable. White text on navy keeps it apart from the data.
+    # Navy band with the college name centred. White text on navy keeps it apart from the data.
     pdf.set_fill_color(*INK)
     pdf.rect(LEFT, 7, RIGHT - LEFT, 10, style="F")
     pdf.set_text_color(*WHITE)
-    pdf.set_font("Sarabun", "B", 12)
-    pdf.text(LEFT + 4, 13.6, _college_name(result))
-    badge = {"group": "ตารางเรียนประจำกลุ่ม", "teacher": "ตารางสอนประจำครู", "room": "ตารางการใช้ห้อง"}[view]
-    pdf.set_font("Sarabun", "B", 9.5)
-    badge_w = pdf.get_string_width(badge) + 8
-    pdf.set_fill_color(*WHITE)
-    pdf.rect(RIGHT - badge_w - 2.5, 9, badge_w, 6, style="F", round_corners=True, corner_radius=1.5)
-    pdf.set_text_color(*INK)
-    pdf.text(RIGHT - badge_w + 1.5, 13.4, badge)
+    pdf.set_font("Sarabun", "B", 13)
+    college = wrap_and_truncate(pdf, _college_name(result), RIGHT - LEFT - 8, 1)[0]
+    pdf.text((LEFT + RIGHT - pdf.get_string_width(college)) / 2, 13.8, college)
     # Title and term below the band.
+    pdf.set_text_color(*INK)
     pdf.set_font("Sarabun", "B", 16)
-    title_line = wrap_and_truncate(pdf, title, RIGHT - LEFT - 60, 1)[0]
+    title_line = wrap_and_truncate(pdf, title, RIGHT - LEFT, 1)[0]
     pdf.text(LEFT, 24.5, title_line)
     pdf.set_font("Sarabun", "", 9.5)
     pdf.set_text_color(*TEXT)
@@ -213,15 +208,16 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
         y = row_y[result["days"][day_num]]
         start = int(entry["start_period"])
         length = int(entry["length"])
-        x = period_x[start] + 0.6
-        width = TEACH_WIDTH * length - 1.2
+        # Fill the whole cell span, same size as the empty grid cells.
+        x = period_x[start]
+        width = TEACH_WIDTH * length
         activity = bool(entry.get("is_activity"))
         pdf.set_fill_color(*(ACTIVITY if activity else BLOCK))
         pdf.set_draw_color(*GRID)
         pdf.set_line_width(0.1)
-        pdf.rect(x, y + 0.6, width, DAY_HEIGHT - 1.2, style="DF")
+        pdf.rect(x, y, width, DAY_HEIGHT, style="DF")
         pdf.set_fill_color(*(ACTIVITY_ACCENT if activity else INK))
-        pdf.rect(x, y + 0.6, 1.2, DAY_HEIGHT - 1.2, style="F")
+        pdf.rect(x, y, 1.2, DAY_HEIGHT, style="F")
         x += 0.8
         lines = _entry_lines(result, entry, view)
         drawn = 0
