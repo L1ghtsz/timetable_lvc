@@ -253,12 +253,12 @@ onUnmounted(() => poller?.stop());
         class="rounded-card border border-error-border bg-error-bg p-5 shadow-card"
       >
         <h2 class="text-lg font-bold text-error">
-          {{ result.status === 'infeasible' ? 'ไม่สามารถจัดตารางให้ตรงตามเงื่อนไขทั้งหมดได้' : 'หมดเวลา ลองเพิ่มเวลาประมวลผล' }}
+          {{ result.status === 'infeasible' ? 'ไม่สามารถจัดตารางให้ตรงตามเงื่อนไขทั้งหมดได้' : 'เกิดข้อผิดพลาด' }}
         </h2>
         <p class="mt-1 text-sm text-text-secondary">
           {{ result.status === 'infeasible'
             ? 'ระบบตรวจสอบพบเงื่อนไขที่ขัดแย้งกันในข้อมูลนำเข้า จึงไม่สร้างตารางที่มีคาบชน กรุณาตรวจสอบและแก้ไขตามรายการด้านล่าง'
-            : (result.detail || 'ระบบยังไม่พบตารางที่ตรงตามกฎบังคับภายในเวลาที่กำหนด คุณสามารถลองเพิ่มเวลาเป็น 120 วินาที หรือลดความตึงของเงื่อนไขในไฟล์ข้อมูล') }}
+            : 'เกิดข้อผิดพลาดระหว่างจัดตาราง กรุณาตรวจสอบรายละเอียดด้านล่างหรือลองจัดตารางใหม่อีกครั้ง' }}
         </p>
         <a :href="pageHref('/upload')" class="mt-3 inline-flex min-h-[44px] items-center rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover">แก้ไขไฟล์และอัปโหลดใหม่</a>
       </section>

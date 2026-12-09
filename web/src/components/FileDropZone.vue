@@ -6,7 +6,7 @@ const props = defineProps({
   maxMb: { type: Number, default: 5 },
   disabled: { type: Boolean, default: false },
 });
-const emit = defineEmits(['update:modelValue', 'error']);
+const emit = defineEmits(['update:modelValue']);
 
 const inputRef = ref(null);
 const dragging = ref(false);
@@ -36,11 +36,9 @@ function handleFiles(fileList) {
   if (problem) {
     localError.value = problem;
     emit('update:modelValue', null);
-    emit('error', problem);
     return;
   }
   localError.value = '';
-  emit('error', '');
   emit('update:modelValue', picked);
 }
 
@@ -63,7 +61,6 @@ function clearFile() {
   localError.value = '';
   notice.value = '';
   if (inputRef.value) inputRef.value.value = '';
-  emit('error', '');
   emit('update:modelValue', null);
 }
 </script>

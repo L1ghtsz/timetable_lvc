@@ -92,7 +92,7 @@ onUnmounted(() => poller?.stop());
       </div>
       <StageProgress v-else-if="!TERMINAL.includes(result.status)" :status="result.status" :stage="result.stage" :stages="result.stages || []" />
       <div v-else class="space-y-2">
-        <p class="font-bold text-error">{{ result.status === 'infeasible' ? 'จัดตารางไม่ได้ ตามสาเหตุด้านล่าง' : (result.detail || 'เกิดข้อผิดพลาดระหว่างจัดตาราง') }}</p>
+        <p class="font-bold text-error">{{ result.status === 'infeasible' ? 'จัดตารางไม่ได้ ตามสาเหตุด้านล่าง' : 'เกิดข้อผิดพลาดระหว่างจัดตาราง' }}</p>
         <IssueList :issues="result.issues || []" />
         <a :href="pageHref('/upload')" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary underline">กลับไปอัปโหลดข้อมูล</a>
       </div>

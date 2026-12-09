@@ -69,7 +69,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
     aria-label="เมนูหลัก"
     :data-open="open ? 'true' : 'false'"
     class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-border bg-bg-surface transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0"
-    :class="open ? 'translate-x-0' : '-translate-x-full'"
+    :class="open ? 'translate-x-0' : '-translate-x-full max-lg:invisible'"
   >
     <div class="flex h-14 items-center justify-between border-b border-border px-4">
       <RouterLink

@@ -136,4 +136,19 @@ describe('UploadView', () => {
     expect(w.text()).not.toContain('กำลังรอคิว');
     w.unmount();
   });
+
+  it('disables upload button until a valid file is selected and avoids conflicting errors', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const w = mount(UploadView, { props: { lost: false } });
+    const uploadBtn = w.get('[data-testid="upload-btn"]');
+    expect(uploadBtn.attributes('disabled')).toBeDefined();
+
+    const bad = new File(['bad'], 'notes.txt', { type: 'text/plain' });
+    await w.get('[data-testid="dropzone"]').trigger('drop', { dataTransfer: { files: [bad] } });
+    await flushPromises();
+    expect(uploadBtn.attributes('disabled')).toBeDefined();
+    expect(w.text()).toContain('รองรับเฉพาะไฟล์ .zip หรือ .xlsx');
+    expect(w.text()).not.toContain('กรุณาเลือกไฟล์ก่อน');
+    w.unmount();
+  });
 });

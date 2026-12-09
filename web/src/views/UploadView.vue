@@ -34,13 +34,6 @@ let poller = null;
 const canSolve = computed(() => !!jobId.value && validation.value?.ok !== false && !solving.value && !busy.value);
 const warningCount = computed(() => validation.value?.warnings?.length || 0);
 
-function checkFile(f) {
-  const name = f.name.toLowerCase();
-  if (!name.endsWith('.zip') && !name.endsWith('.xlsx')) return 'รองรับเฉพาะไฟล์ .zip หรือ .xlsx';
-  if (f.size > MAX_MB * 1024 * 1024) return `ไฟล์ใหญ่เกิน ${MAX_MB} MB`;
-  return '';
-}
-
 function applyUpload(res) {
   poller?.stop();
   solving.value = false;
@@ -96,9 +89,7 @@ function follow(id, navigateOnFinish) {
 }
 
 async function upload() {
-  if (!file.value) return (error.value = 'กรุณาเลือกไฟล์ก่อน');
-  const problem = checkFile(file.value);
-  if (problem) return (error.value = problem);
+  if (!file.value) return;
   poller?.stop();
   solving.value = false;
   busy.value = true;
@@ -163,13 +154,13 @@ onUnmounted(() => poller?.stop());
 
     <section class="space-y-3 rounded-card border border-border bg-bg-surface p-4 shadow-card">
       <h2 class="text-lg font-bold text-text-primary">1. เลือกไฟล์ข้อมูล (.zip หรือ .xlsx ไม่เกิน {{ MAX_MB }} MB)</h2>
-      <FileDropZone v-model="file" :max-mb="MAX_MB" :disabled="busy || solving" @update:model-value="$event && (error = '')" />
+      <FileDropZone v-model="file" :max-mb="MAX_MB" :disabled="busy || solving" @update:model-value="error = ''" />
       <div class="flex flex-wrap items-center gap-3">
         <button
           type="button"
           data-testid="upload-btn"
           class="min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          :disabled="busy || solving"
+          :disabled="!file || busy || solving"
           @click="upload"
         >
           {{ busy ? 'กำลังตรวจข้อมูล…' : 'อัปโหลดและตรวจข้อมูล' }}
@@ -234,7 +225,7 @@ onUnmounted(() => poller?.stop());
       <StageProgress v-if="solving || progress.status" :status="progress.status" :stage="progress.stage" :stages="progress.stages" />
       <div v-if="finished && !solving && finished.status !== 'optimal' && finished.status !== 'feasible'" class="space-y-2">
         <p class="text-sm font-bold text-error">
-          {{ finished.status === 'infeasible' ? 'จัดตารางไม่ได้ ตามสาเหตุด้านล่าง' : (finished.detail || 'เกิดข้อผิดพลาดระหว่างจัดตาราง') }}
+          {{ finished.status === 'infeasible' ? 'จัดตารางไม่ได้ ตามสาเหตุด้านล่าง' : 'เกิดข้อผิดพลาดระหว่างจัดตาราง' }}
         </p>
         <IssueList :issues="finished.issues || []" />
       </div>

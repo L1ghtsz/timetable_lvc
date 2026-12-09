@@ -31,14 +31,17 @@ describe('AppDrawer', () => {
     const aside = w.get('#app-drawer');
     expect(menuBtn.attributes('aria-expanded')).toBe('false');
     expect(aside.attributes('data-open')).toBe('false');
+    expect(aside.classes()).toContain('max-lg:invisible');
     expect(w.find('[data-testid="nav-timetable-disabled"]').exists()).toBe(true);
 
     // Open and close via backdrop
     await menuBtn.trigger('click');
     expect(menuBtn.attributes('aria-expanded')).toBe('true');
     expect(aside.attributes('data-open')).toBe('true');
+    expect(aside.classes()).not.toContain('max-lg:invisible');
     await w.get('[data-testid="drawer-backdrop"]').trigger('click');
     expect(aside.attributes('data-open')).toBe('false');
+    expect(aside.classes()).toContain('max-lg:invisible');
 
     // Open and close via close button
     await menuBtn.trigger('click');
