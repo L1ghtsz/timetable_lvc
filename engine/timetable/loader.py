@@ -9,6 +9,7 @@ import zipfile
 from openpyxl import load_workbook
 
 from engine.timetable.model import Issue
+from engine.timetable.validate import REQUIRED
 
 TABLES = ("courses", "course_rooms", "rooms", "student_groups", "study_plans", "teachers", "teacher_courses")
 OPTIONAL = ("teacher_locks", "settings")
@@ -31,6 +32,12 @@ def _rows(headers, records, table: str) -> list[dict]:
         for row_number, values in enumerate(records, start=2)
         if any(value is not None and str(value).strip() for value in values)
     ]
+
+
+def _header_issues(headers, table: str) -> list[Issue]:
+    names = {_header(value) for value in headers}
+    return [Issue("error", table, 1, f"ขาดคอลัมน์ {column}")
+            for column in REQUIRED.get(table, ()) if column not in names]
 
 
 def load_upload(path: str) -> tuple[dict[str, list[dict]], list[Issue]]:
@@ -61,6 +68,7 @@ def load_upload(path: str) -> tuple[dict[str, list[dict]], list[Issue]]:
                         continue
                     reader = csv.reader(io.StringIO(text))
                     headers = next(reader, [])
+                    issues.extend(_header_issues(headers, table))
                     tables[table] = _rows(headers, reader, table)
         except (OSError, zipfile.BadZipFile):
             issues.append(Issue("error", "upload", 1, "เปิดไฟล์ ZIP ไม่ได้ กรุณาตรวจสอบไฟล์"))
@@ -73,7 +81,9 @@ def load_upload(path: str) -> tuple[dict[str, list[dict]], list[Issue]]:
                         issues.append(Issue("error", table, 1, f"ไม่พบแผ่นงาน {table}"))
                     continue
                 values = workbook[table].iter_rows(values_only=True)
-                tables[table] = _rows(next(values, ()), values, table)
+                headers = next(values, ())
+                issues.extend(_header_issues(headers, table))
+                tables[table] = _rows(headers, values, table)
             workbook.close()
         except Exception:
             issues.append(Issue("error", "upload", 1, "เปิดไฟล์ Excel ไม่ได้ กรุณาตรวจสอบไฟล์"))

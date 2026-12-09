@@ -11,6 +11,13 @@ MAX_BLOCK_HOURS = 8
 MAX_GROUP_HOURS = 40
 MAX_ACTIVITY_GROUP_HOURS = 38
 MAX_TEACHER_HOURS = 40
+ENUM_OPTIONS = {
+    ("courses", "หมวดวิชา"): ("สมรรถนะแกนกลาง", "สมรรถนะวิชาชีพ", "สมรรถนะวิชาชีพพื้นฐาน",
+                               "สมรรถนะวิชาชีพเฉพาะ", ACTIVITY_CATEGORY),
+    ("rooms", "ประเภทห้อง"): ("ทั่วไป", "ห้องเรียนทฤษฎี", "ห้องปฏิบัติการ", "โรงฝึกงาน", "พื้นที่กิจกรรม",
+                                "ลานกิจกรรม", "ลานฝึก", "สนามกิจกรรม", "ห้องคอมพิวเตอร์", "ห้องทฤษฎี",
+                                "ห้องอเนกประสงค์"),
+}
 
 REQUIRED = {
     "courses": ("คีย์รายวิชา", "รายวิชา", "หมวดวิชา"),
@@ -36,7 +43,8 @@ TABLE_KEYS = {
 TABLE_REFS = {
     "course_rooms": (("คีย์รายวิชา", "courses", "คีย์รายวิชา", True),
                      ("รหัสห้อง", "rooms", "รหัสห้อง", True)),
-    "student_groups": (("แผ่นงานแผนการเรียน", "study_plans", "แผ่นงานแผนการเรียน", False),),
+    "student_groups": (("แผ่นงานแผนการเรียน", "study_plans", "แผ่นงานแผนการเรียน", False),
+                       ("รหัสพื้นที่กิจกรรม", "rooms", "รหัสห้อง", True)),
     "study_plans": (("คีย์รายวิชา", "courses", "คีย์รายวิชา", True),),
     "teacher_courses": (("รหัสครู", "teachers", "รหัสครู", True),
                          ("คีย์รายวิชา", "courses", "คีย์รายวิชา", True)),
@@ -57,9 +65,9 @@ def table_schema() -> dict:
     from engine.timetable.template import SHEETS
 
     rules = {
-        "courses": ["รหัสวิชาต้องไม่ซ้ำ"],
+        "courses": ["รหัสวิชาต้องไม่ซ้ำ", "หมวดวิชาต้องเลือกจากรายการที่รองรับ"],
         "course_rooms": ["ห้องที่เลือกต้องมีอยู่ในตารางห้อง"],
-        "rooms": ["ความจุต้องเป็นจำนวนเต็มตั้งแต่ 0 คนขึ้นไป"],
+        "rooms": ["ความจุต้องเป็นจำนวนเต็มตั้งแต่ 0 คนขึ้นไป", "ประเภทห้องต้องเลือกจากรายการที่รองรับ"],
         "student_groups": [f"ชั่วโมงรวมต่อสัปดาห์ไม่เกิน {MAX_ACTIVITY_GROUP_HOURS} เมื่อมีกิจกรรม หรือ {MAX_GROUP_HOURS} เมื่อไม่มีกิจกรรม"],
         "study_plans": [f"แต่ละวิชามีชั่วโมงรวมไม่เกิน {MAX_BLOCK_HOURS}",
                         f"วิชากิจกรรม ({ACTIVITY_CATEGORY}) ต้องมี {ACTIVITY_HOURS} ชั่วโมงต่อสัปดาห์",
@@ -75,10 +83,17 @@ def table_schema() -> dict:
     schema = {}
     for table, (headers, _) in SHEETS.items():
         required = set(REQUIRED_VALUES.get(table, ()))
+        columns = []
+        for name in headers:
+            options = ENUM_OPTIONS.get((table, name))
+            column = {"name": name, "required": name in required,
+                      "type": "enum" if options else "int" if name in integer_columns else "text"}
+            if options:
+                column["options"] = list(options)
+            columns.append(column)
         schema[table] = {
             "label": TABLE_LABELS[table],
-            "columns": [{"name": name, "required": name in required,
-                         "type": "int" if name in integer_columns else "text"} for name in headers],
+            "columns": columns,
             "key": list(TABLE_KEYS[table]),
             "refs": [{"column": column, "table": ref_table, "to": target, "unique": unique}
                      for column, ref_table, target, unique in TABLE_REFS.get(table, ())],
@@ -146,11 +161,17 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
 
     course_rows = records("courses", "คีย์รายวิชา")
     for key, row in course_rows.items():
-        courses[key] = Course(key, _value(row, "รายวิชา"), _value(row, "หมวดวิชา"),
+        category = _value(row, "หมวดวิชา")
+        if category and category not in ENUM_OPTIONS[("courses", "หมวดวิชา")]:
+            issues.append(Issue("error", "courses", row.get("_row", 1), "หมวดวิชาไม่อยู่ในรายการที่รองรับ"))
+        courses[key] = Course(key, _value(row, "รายวิชา"), category,
                               _integer(row, "ทฤษฎี (ชม./สัปดาห์)", "courses", issues),
                               _integer(row, "ปฏิบัติ (ชม./สัปดาห์)", "courses", issues))
     room_rows = records("rooms", "รหัสห้อง")
     for key, row in room_rows.items():
+        room_type = _value(row, "ประเภทห้อง")
+        if room_type and room_type not in ENUM_OPTIONS[("rooms", "ประเภทห้อง")]:
+            issues.append(Issue("error", "rooms", row.get("_row", 1), "ประเภทห้องไม่อยู่ในรายการที่รองรับ"))
         rooms[key] = Room(key, _value(row, "ชื่อห้องหรือพื้นที่"), _value(row, "ประเภทห้อง"),
                           _integer(row, "ความจุ (คน)", "rooms", issues))
     group_rows = records("student_groups", "รหัสกลุ่มเรียน")

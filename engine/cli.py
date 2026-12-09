@@ -64,9 +64,11 @@ def _normalize_tables(tables):
         validated_rows, saved_rows = [], []
         columns = SHEETS[table][0]
         for row_index, row in enumerate(rows, start=2):
+            validated = {column: str(row[column] if row.get(column) is not None else "")
+                         for column in row if column in columns}
+            validated_rows.append({**validated, "_row": row_index})
             saved = {column: str(row.get(column, "") if row.get(column) is not None else "")
                      for column in columns}
-            validated_rows.append({**saved, "_row": row_index})
             saved_rows.append(saved)
         rows_for_validation[table] = validated_rows
         payload[table] = saved_rows

@@ -1,7 +1,10 @@
+import csv
+import io
 import json
 import subprocess
 import sys
 from pathlib import Path
+import zipfile
 
 from openpyxl import load_workbook
 
@@ -67,6 +70,22 @@ def test_export_keeps_canonical_headers_when_table_rows_use_different_key_order(
     assert [cell.value for cell in next(workbook["courses"].iter_rows())] == SHEETS["courses"][0]
 
 
+def test_export_keeps_formula_like_values_as_text(tmp_path):
+    tables = {table: [] for table in SHEETS}
+    tables["courses"] = [{"คีย์รายวิชา": "=1+1", "รายวิชา": "+2+2", "หมวดวิชา": "@SUM(A1)",
+                           "ทฤษฎี (ชม./สัปดาห์)": "0", "ปฏิบัติ (ชม./สัปดาห์)": "0"}]
+    source, exported = tmp_path / "tables.json", tmp_path / "data.xlsx"
+    source.write_text(json.dumps(tables, ensure_ascii=False), encoding="utf-8")
+
+    result = _run("export", "--tables", source, "--out", exported)
+
+    assert result.returncode == 0
+    workbook = load_workbook(exported, data_only=False)
+    for coordinate, value in (("A2", "=1+1"), ("B2", "+2+2"), ("C2", "@SUM(A1)")):
+        cell = workbook["courses"][coordinate]
+        assert cell.value == value and cell.data_type == "s"
+
+
 def test_schema_describes_all_tables_using_validator_limits():
     result = _run("schema")
     assert result.returncode == 0
@@ -79,6 +98,56 @@ def test_schema_describes_all_tables_using_validator_limits():
     plan_ref = schema["student_groups"]["refs"][0]
     assert plan_ref == {"column": "แผ่นงานแผนการเรียน", "table": "study_plans",
                         "to": "แผ่นงานแผนการเรียน", "unique": False}
+    activity_room_ref = schema["student_groups"]["refs"][1]
+    assert activity_room_ref == {"column": "รหัสพื้นที่กิจกรรม", "table": "rooms",
+                                 "to": "รหัสห้อง", "unique": True}
+    course_category = next(column for column in schema["courses"]["columns"]
+                           if column["name"] == "หมวดวิชา")
+    room_type = next(column for column in schema["rooms"]["columns"]
+                     if column["name"] == "ประเภทห้อง")
+    assert course_category["type"] == "enum" and course_category["options"]
+    assert room_type["type"] == "enum" and room_type["options"]
+
+
+def test_validate_missing_column_reports_one_clear_error(tmp_path):
+    job = tmp_path / "missing-column-job"
+    result = _run("validate", "--upload", "qa/datasets/11_missing_column.zip", "--out", job)
+    assert result.returncode == 0
+    validation = json.loads((job / "validation.json").read_text(encoding="utf-8"))
+    errors = validation["errors"]
+    assert len(errors) == 1
+    assert "ขาดคอลัมน์ คีย์รายวิชา" in errors[0]["message"]
+
+
+def test_invalid_tables_input_exits_with_error_code(tmp_path):
+    path = tmp_path / "bad-tables.json"
+    path.write_text("[]", encoding="utf-8")
+
+    result = _run("validate", "--tables", path, "--out", tmp_path / "job")
+
+    assert result.returncode == 1
+    assert "ValueError" in result.stderr
+    assert _run("validate").returncode == 2
+
+
+def test_upload_issue_row_preserves_blank_excel_rows(tmp_path):
+    csv_data = io.StringIO(newline="")
+    writer = csv.writer(csv_data)
+    writer.writerow(SHEETS["courses"][0])
+    writer.writerow(["C-1", "วิชา", "สมรรถนะแกนกลาง", "1", "0"])
+    writer.writerow([])
+    writer.writerow(["", "วิชา", "สมรรถนะแกนกลาง", "1", "0"])
+    upload = tmp_path / "blank-row.zip"
+    with zipfile.ZipFile(upload, "w") as archive:
+        archive.writestr("courses.csv", csv_data.getvalue().encode("utf-8"))
+
+    job = tmp_path / "blank-row-job"
+    result = _run("validate", "--upload", upload, "--out", job)
+
+    assert result.returncode == 0
+    validation = json.loads((job / "validation.json").read_text(encoding="utf-8"))
+    issue = next(issue for issue in validation["errors"] if issue["table"] == "courses")
+    assert issue["row"] == 3 and "กรุณากรอก คีย์รายวิชา" in issue["message"]
 
 
 def test_validation_issues_always_have_numeric_excel_rows(tmp_path):

@@ -34,7 +34,11 @@ def write_template(path: str, tables: dict[str, list[dict]] | None = None) -> No
         sheet.append(headers)
         if tables is not None:
             for row in rows:
-                sheet.append([str(row.get(header, "") if row.get(header) is not None else "") for header in headers])
+                row_number = sheet.max_row + 1
+                for column, header in enumerate(headers, 1):
+                    cell = sheet.cell(row=row_number, column=column,
+                                      value=str(row.get(header, "") if row.get(header) is not None else ""))
+                    cell.data_type = "s"
         elif example:
             sheet.append(example)
         sheet.freeze_panes = "A2"
