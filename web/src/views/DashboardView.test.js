@@ -4,6 +4,7 @@ import { createMemoryHistory } from 'vue-router';
 import DashboardView from './DashboardView.vue';
 import { createAppRouter } from '../router.js';
 import mock from '../mock/result.json';
+import mockData from '../mock/data.json';
 
 vi.mock('vue-chartjs', async () => {
   const { defineComponent, h } = await import('vue');
@@ -12,8 +13,10 @@ vi.mock('vue-chartjs', async () => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function mountDashboard(data = mock, query = '') {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(data), { status: 200 })));
+async function mountDashboard(data = mock, query = '', tables = mockData.tables) {
+  vi.stubGlobal('fetch', vi.fn(async (url) => new Response(JSON.stringify(
+    url.startsWith('/api/data/') ? { tables, validation: { ok: true, errors: [], warnings: [] } } : data,
+  ), { status: 200 })));
   const router = createAppRouter(createMemoryHistory());
   await router.push(`/jobs/mock/dashboard${query}`);
   await router.isReady();
@@ -38,17 +41,40 @@ describe('DashboardView home hub', () => {
     const partial = structuredClone(mock);
     const removed = Object.keys(partial.teachers)[0];
     partial.entries = partial.entries.filter((entry) => entry.teacher_id !== removed);
-    const { wrapper } = await mountDashboard(partial);
+    partial.dashboard.cards.total_hours = partial.entries.reduce((sum, entry) => sum + entry.length, 0);
+    const tables = structuredClone(mockData.tables);
+    tables.teachers = Object.keys(partial.teachers).reverse().map((id) => ({ 'รหัสครู': id }));
+    const { wrapper } = await mountDashboard(partial, '', tables);
     expect(wrapper.get('[data-testid="coverage-headline"]').text()).not.toContain('ครบ 100%');
+    expect(wrapper.get('[data-testid="coverage-headline"]').text()).toContain('66.6%');
     expect(wrapper.get('[data-testid="coverage-teachers"]').text()).toContain(`${Object.keys(partial.teachers).length - 1} / ${Object.keys(partial.teachers).length}`);
+    expect(wrapper.get('[data-testid="coverage-teachers"]').text()).toContain('66.6%');
     await wrapper.get('details summary').trigger('click');
     await flushPromises();
     expect(wrapper.get('details').text()).toContain(partial.teachers[removed]);
+    expect(wrapper.get('details a').attributes('href')).toContain('row=2');
+    wrapper.unmount();
+  });
+
+  it('floors a 99.96 percent row to 99.9 percent', async () => {
+    const nearComplete = structuredClone(mock);
+    const entry = { ...nearComplete.entries[0], length: 1 };
+    nearComplete.entries = Array.from({ length: 2499 }, () => ({ ...entry }));
+    nearComplete.groups = { [entry.group_id]: mock.groups[entry.group_id] };
+    nearComplete.teachers = { [entry.teacher_id]: mock.teachers[entry.teacher_id] };
+    nearComplete.rooms = { [entry.room_id]: mock.rooms[entry.room_id] };
+    nearComplete.courses = { [entry.course_key]: mock.courses[entry.course_key] };
+    nearComplete.dashboard.cards.total_hours = 2500;
+    const { wrapper } = await mountDashboard(nearComplete);
+    expect(wrapper.get('[data-testid="coverage-hours"]').text()).toContain('99.9%');
+    expect(wrapper.get('[data-testid="coverage-headline"]').text()).toContain('99.9%');
     wrapper.unmount();
   });
 
   it('switches lookup to a teacher, filters the mini grid, and persists the choice in the URL', async () => {
-    const { wrapper, router } = await mountDashboard();
+    const tables = structuredClone(mockData.tables);
+    tables.teachers = Object.keys(mock.teachers).reverse().map((id) => ({ 'รหัสครู': id }));
+    const { wrapper, router } = await mountDashboard(mock, '', tables);
     const teacherId = Object.keys(mock.teachers)[0];
     await wrapper.get('[aria-label="ประเภทข้อมูล"] button:nth-child(3)').trigger('click');
     await wrapper.get('[aria-label="เลือกรายการดูข้อมูล"]').setValue(teacherId);
@@ -58,6 +84,7 @@ describe('DashboardView home hub', () => {
     expect(wrapper.findAll('[data-testid="lookup-panel"] td[title]')).toHaveLength(teacherEntries.length);
     expect(router.currentRoute.value.query.view).toBe('teacher');
     expect(router.currentRoute.value.query.key).toBe(teacherId);
+    expect(wrapper.get('[data-testid="lookup-data-link"]').attributes('href')).toContain('row=2');
     wrapper.unmount();
   });
 
@@ -67,6 +94,22 @@ describe('DashboardView home hub', () => {
     expect(wrapper.get('[aria-label="ประเภทข้อมูล"] button:nth-child(3)').attributes('aria-pressed')).toBe('true');
     expect(wrapper.get('[aria-label="เลือกรายการดูข้อมูล"]').element.value).toBe(teacherId);
     expect(router.currentRoute.value.query.key).toBe(teacherId);
+    wrapper.unmount();
+  });
+
+  it('falls back to the first group for invalid view and key query values', async () => {
+    const { wrapper } = await mountDashboard(mock, '?view=other&key=missing');
+    expect(wrapper.get('[aria-label="ประเภทข้อมูล"] button:nth-child(1)').attributes('aria-pressed')).toBe('true');
+    expect(wrapper.get('[aria-label="เลือกรายการดูข้อมูล"]').element.value).toBe(Object.keys(mock.groups)[0]);
+    wrapper.unmount();
+  });
+
+  it('disables the timetable shortcut until scheduling succeeds', async () => {
+    const pending = structuredClone(mock);
+    pending.status = 'not_started';
+    const { wrapper } = await mountDashboard(pending);
+    expect(wrapper.get('[data-testid="quick-timetable-disabled"]').attributes('aria-disabled')).toBe('true');
+    expect(wrapper.get('[data-testid="quick-timetable-disabled"]').text()).toContain('จัดตารางให้สำเร็จก่อน');
     wrapper.unmount();
   });
 
@@ -90,6 +133,8 @@ describe('DashboardView home hub', () => {
     expect(wrapper.find('[data-testid="coverage-card"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="dashboard-infeasible"]').text()).toContain('เงื่อนไขล็อกขัดแย้งกัน');
     expect(wrapper.get('[data-testid="dashboard-infeasible"] a').attributes('href')).toContain('/data?');
+    expect(wrapper.get('[data-testid="dashboard-infeasible"] a').attributes('href')).toContain('table=teacher_locks');
+    expect(wrapper.get('[data-testid="status-steps"] [data-state="error"]').text()).toContain('ตรวจข้อมูล');
     expect(wrapper.findAll('.chart-stub')).toHaveLength(0);
     wrapper.unmount();
   });

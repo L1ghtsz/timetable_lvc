@@ -3,8 +3,9 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Chart as ChartJS, BarElement, CategoryScale, LinearScale, Tooltip, Legend } from 'chart.js';
 import { Bar } from 'vue-chartjs';
 import { useRouter, useRoute } from 'vue-router';
-import { pollResult, isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob, downloadFile } from '../api.js';
+import { pollResult, isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob, downloadFile, getJobData } from '../api.js';
 import { goLost, pageHref } from '../nav.js';
+import { TABLE_ORDER } from '../dataRules.js';
 import StageProgress from '../components/StageProgress.vue';
 import IssueList from '../components/IssueList.vue';
 import TimetableGrid from '../components/TimetableGrid.vue';
@@ -17,6 +18,7 @@ const router = useRouter();
 const route = useRoute();
 const activeId = ref('');
 const result = ref(null);
+const dataTables = ref({});
 const error = ref('');
 const expiredNote = ref(false);
 const lookupView = ref(['group', 'room', 'teacher'].includes(route.query.view) ? route.query.view : 'group');
@@ -24,6 +26,7 @@ const lookupKey = ref(String(route.query.key || ''));
 let poller = null;
 
 const LOOKUP_TABLES = { group: 'student_groups', teacher: 'teachers', room: 'rooms' };
+const TABLE_ID_COLUMNS = { student_groups: 'รหัสกลุ่มเรียน', teachers: 'รหัสครู', rooms: 'รหัสห้อง', courses: 'คีย์รายวิชา' };
 const SUMMARY_TOPICS = [
   { key: 'groups', label: 'กลุ่มเรียน', map: 'groups', table: 'student_groups' },
   { key: 'teachers', label: 'ครูผู้สอน', map: 'teachers', table: 'teachers' },
@@ -196,6 +199,8 @@ const balanceClass = (spread) => (spread <= 2 ? 'text-success' : 'text-warning b
 const isSuccess = computed(() => ['optimal', 'feasible'].includes(result.value?.status));
 const isCannotSchedule = computed(() => result.value?.status === 'infeasible' || result.value?.status === 'error');
 const isNotStarted = computed(() => result.value?.status === 'not_started');
+const firstIssueTable = computed(() => result.value?.issues?.find((issue) => TABLE_ORDER.includes(issue.table))?.table || 'student_groups');
+const floorPercent = (value) => Math.floor(value * 10) / 10;
 
 const summaryCards = computed(() => SUMMARY_TOPICS.map((topic) => ({
   ...topic,
@@ -215,15 +220,18 @@ const coverageRows = computed(() => {
       ['courses', 'รายวิชา', 'course_key', 'courses', 'courses'],
     ].map(([key, label, field, map, table]) => {
       const usedIds = new Set(entries.map((entry) => entry[field]));
+      const keyColumn = TABLE_ID_COLUMNS[table];
       return { key, label, used: usedIds.size, total: Object.keys(result.value[map] || {}).length,
         table, unused: Object.entries(result.value[map] || {})
-          .map(([id, name], index) => ({ id, name, row: index + 2 }))
+          .map(([id, name]) => ({ id, name, row: (dataTables.value[table] || []).findIndex((item) => item?.[keyColumn] === id) }))
           .filter((item) => !usedIds.has(item.id)) };
     }),
   ];
   return rows.map((row) => ({
     ...row,
-    percent: row.total > 0 ? Math.min(100, (row.used / row.total) * 100) : null,
+    percent: row.total > 0
+      ? row.used === row.total ? 100 : Math.min(99.9, floorPercent((row.used / row.total) * 100))
+      : null,
   }));
 });
 
@@ -231,9 +239,7 @@ const coverageComplete = computed(() => coverageRows.value.length === 5 &&
   coverageRows.value.every((row) => row.percent === 100));
 const coverageHeadline = computed(() => {
   if (coverageComplete.value) return 'ใช้ข้อมูลครบ 100%';
-  const hours = coverageRows.value.find((row) => row.key === 'hours');
-  const pct = hours?.total ? (hours.used / hours.total) * 100 : 0;
-  const oneDecimal = Math.min(99.9, Math.round(pct * 10) / 10);
+  const oneDecimal = floorPercent(Math.min(...coverageRows.value.map((row) => row.percent ?? 0)));
   return `ใช้ข้อมูล ${oneDecimal.toFixed(1)}%`;
 });
 const solveSeconds = computed(() => Number(result.value?.stats?.solve_seconds ??
@@ -275,8 +281,14 @@ const lookupSubjects = computed(() => {
 function dataLocation(table, row) {
   return {
     path: activeId.value ? `/jobs/${activeId.value}/data` : '/data',
-    query: { ...(isMock() ? { mock: '1' } : {}), ...(table ? { table } : {}), ...(row ? { row: String(row) } : {}) },
+    query: { ...(isMock() ? { mock: '1' } : {}), ...(table ? { table } : {}), ...(row !== undefined && row !== null ? { row: String(row) } : {}) },
   };
+}
+
+function tableRowIndex(table, id) {
+  const keyColumn = TABLE_ID_COLUMNS[table];
+  if (!keyColumn) return -1;
+  return (dataTables.value[table] || []).findIndex((row) => row?.[keyColumn] === id);
 }
 
 function timetableLocation(view = lookupView.value, key = lookupKey.value) {
@@ -293,8 +305,17 @@ function syncLookupFromQuery() {
 }
 
 function selectLookup(view, key) {
+  const mapName = view === 'group' ? 'groups' : view === 'teacher' ? 'teachers' : 'rooms';
+  const keys = Object.keys(result.value?.[mapName] || {});
+  const selectedKey = keys.includes(key) ? key : (keys[0] || '');
   lookupView.value = view;
-  lookupKey.value = key;
+  lookupKey.value = selectedKey;
+  if (activeId.value) {
+    const query = { ...route.query, view };
+    delete query.key;
+    if (selectedKey) query.key = selectedKey;
+    router.replace({ path: route.path, query });
+  }
 }
 
 watch([lookupView, lookupKey], ([view, key]) => {
@@ -330,8 +351,13 @@ function load(targetId) {
   error.value = '';
   expiredNote.value = false;
   activeId.value = targetId || '';
+  dataTables.value = {};
   if (!activeId.value) return;
   setLastJob(activeId.value);
+  const requestedId = activeId.value;
+  getJobData(requestedId).then((data) => {
+    if (activeId.value === requestedId) dataTables.value = data.tables || {};
+  }).catch(() => {});
   poller = pollResult(activeId.value, (r) => {
     result.value = r;
     if (['optimal', 'feasible'].includes(r.status)) syncLookupFromQuery();
@@ -393,7 +419,7 @@ onUnmounted(() => poller?.stop());
       <ol class="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="status-steps">
         <li v-for="step in [
           { key: 'import', label: 'นำเข้าไฟล์', state: activeId ? 'done' : 'waiting' },
-          { key: 'validate', label: 'ตรวจข้อมูล', state: (isSuccess || ['running', 'queued'].includes(result?.status) || (isNotStarted && result?.validation?.ok)) ? 'done' : isNotStarted && result?.validation?.ok === false ? 'error' : 'waiting' },
+          { key: 'validate', label: 'ตรวจข้อมูล', state: isCannotSchedule || (isNotStarted && result?.validation?.ok === false) ? 'error' : (isSuccess || ['running', 'queued'].includes(result?.status) || (isNotStarted && result?.validation?.ok)) ? 'done' : 'waiting' },
           { key: 'solve', label: 'จัดตาราง', state: isSuccess ? 'done' : isCannotSchedule ? 'error' : ['running', 'queued'].includes(result?.status) ? 'active' : 'waiting' },
           { key: 'pdf', label: 'พร้อมพิมพ์ PDF', state: isSuccess ? 'done' : 'waiting' },
         ]" :key="step.key" :data-state="step.state"
@@ -407,7 +433,7 @@ onUnmounted(() => poller?.stop());
       <section v-if="isCannotSchedule" data-testid="dashboard-infeasible" class="mt-4 rounded-card border border-error-border bg-error-bg p-4">
         <h3 class="font-bold text-error">{{ result.status === 'infeasible' ? 'ไม่สามารถจัดตารางให้ตรงตามเงื่อนไขทั้งหมดได้' : 'เกิดข้อผิดพลาด' }}</h3>
         <p class="mt-1 text-sm text-text-secondary">ตรวจสอบรายการด้านล่าง แล้วแก้ข้อมูลที่เกี่ยวข้อง</p>
-        <RouterLink :to="dataLocation('student_groups')" class="mt-3 inline-flex min-h-[40px] items-center font-semibold text-primary underline">ไปแก้ข้อมูล</RouterLink>
+        <RouterLink :to="dataLocation(firstIssueTable)" class="mt-3 inline-flex min-h-[40px] items-center font-semibold text-primary underline">ไปแก้ข้อมูล</RouterLink>
         <IssueList :issues="result.issues || []" />
       </section>
       <div v-if="isNotStarted && result.validation?.ok === false" class="mt-3">
@@ -429,10 +455,10 @@ onUnmounted(() => poller?.stop());
         <span class="block font-semibold text-text-primary">ดู/แก้ข้อมูล</span><span class="text-xs text-text-muted">เปิดข้อมูลของงานนี้</span>
       </RouterLink>
       <div v-else aria-disabled="true" class="rounded-card border border-border bg-bg-page p-4 text-text-muted"><span class="block font-semibold">ดู/แก้ข้อมูล</span><span class="text-xs">นำเข้าไฟล์ก่อน</span></div>
-      <RouterLink v-if="activeId" :to="timetableLocation()" class="rounded-card border border-border bg-bg-surface p-4 shadow-card hover:border-primary-border">
+      <RouterLink v-if="isSuccess" :to="timetableLocation()" class="rounded-card border border-border bg-bg-surface p-4 shadow-card hover:border-primary-border">
         <span class="block font-semibold text-text-primary">ตารางสอน</span><span class="text-xs text-text-muted">เปิดตารางของงานนี้</span>
       </RouterLink>
-      <div v-else aria-disabled="true" class="rounded-card border border-border bg-bg-page p-4 text-text-muted"><span class="block font-semibold">ตารางสอน</span><span class="text-xs">นำเข้าไฟล์ก่อน</span></div>
+      <div v-else data-testid="quick-timetable-disabled" aria-disabled="true" class="rounded-card border border-border bg-bg-page p-4 text-text-muted"><span class="block font-semibold">ตารางสอน</span><span class="text-xs">{{ activeId ? 'จัดตารางให้สำเร็จก่อน' : 'นำเข้าไฟล์ก่อน' }}</span></div>
       <button type="button" :disabled="!activeId || !isSuccess" @click="downloadPdf"
         class="rounded-card border border-border bg-bg-surface p-4 text-left shadow-card disabled:cursor-not-allowed disabled:bg-bg-page disabled:text-text-muted">
         <span class="block font-semibold">ดาวน์โหลด PDF</span><span class="text-xs">{{ !activeId ? 'นำเข้าไฟล์ก่อน' : isSuccess ? 'พิมพ์ตารางทั้งหมด' : 'จัดตารางให้สำเร็จก่อน' }}</span>
@@ -459,7 +485,10 @@ onUnmounted(() => poller?.stop());
           <div v-for="row in coverageRows.filter((item) => item.unused?.length)" :key="row.key">
             <h3 class="text-xs font-semibold text-text-secondary">{{ row.label }}</h3>
             <ul class="mt-1 space-y-1">
-              <li v-for="item in row.unused" :key="item.id"><RouterLink :to="dataLocation(row.table, item.row)" class="text-sm text-primary underline">{{ item.name }}</RouterLink></li>
+              <li v-for="item in row.unused" :key="item.id">
+                <RouterLink v-if="item.row >= 0" :to="dataLocation(row.table, item.row)" class="text-sm text-primary underline">{{ item.name }}</RouterLink>
+                <span v-else class="text-sm text-text-secondary">{{ item.name }}</span>
+              </li>
             </ul>
           </div>
         </div>
@@ -483,7 +512,7 @@ onUnmounted(() => poller?.stop());
           <div><h3 class="font-bold text-text-primary">{{ selectedLookup.name }}</h3><p v-if="lookupView === 'teacher' && lookupDepartment" class="text-xs text-text-muted">{{ lookupDepartment }}</p></div>
           <div class="flex flex-wrap gap-2">
             <RouterLink :to="timetableLocation()" class="inline-flex min-h-[40px] items-center rounded-ctrl border border-border-strong px-3 text-sm font-semibold text-primary">เปิดตารางเต็ม</RouterLink>
-            <RouterLink :to="dataLocation(LOOKUP_TABLES[lookupView], Object.keys(result[lookupView === 'group' ? 'groups' : lookupView === 'teacher' ? 'teachers' : 'rooms']).indexOf(lookupKey) + 2)" class="inline-flex min-h-[40px] items-center rounded-ctrl border border-border-strong px-3 text-sm font-semibold text-primary">ดู/แก้ข้อมูล</RouterLink>
+            <RouterLink v-if="tableRowIndex(LOOKUP_TABLES[lookupView], lookupKey) >= 0" data-testid="lookup-data-link" :to="dataLocation(LOOKUP_TABLES[lookupView], tableRowIndex(LOOKUP_TABLES[lookupView], lookupKey))" class="inline-flex min-h-[40px] items-center rounded-ctrl border border-border-strong px-3 text-sm font-semibold text-primary">ดู/แก้ข้อมูล</RouterLink>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-6">

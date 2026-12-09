@@ -471,13 +471,13 @@ describe('DataView', () => {
     vi.stubGlobal('localStorage', memoryStorage());
     vi.stubGlobal('fetch', makeDataFetch());
     const router = createAppRouter(createMemoryHistory());
-    await router.push('/jobs/job-1/data?table=teachers&row=3');
+    await router.push('/jobs/job-1/data?table=teachers&row=0');
     await router.isReady();
     const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
     await flushPromises();
 
     expect(w.get('[data-testid="tab-teachers"]').attributes('aria-selected')).toBe('true');
-    expect(w.get('[data-testid="data-row-3"]').classes().join(' ')).toContain('ring-warning');
+    expect(w.get('[data-testid="data-row-2"]').classes().join(' ')).toContain('ring-warning');
     await w.get('[data-testid="tab-rooms"]').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.query.table).toBe('rooms');
@@ -500,10 +500,25 @@ describe('DataView', () => {
     const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
     await flushPromises();
 
-    await router.push('/jobs/job-1/data?table=rooms&row=25');
+    await router.push('/jobs/job-1/data?table=rooms&row=23');
     await flushPromises();
     expect(w.get('[data-testid="table-pagination"]').text()).toContain('หน้า 2 จาก 2');
     expect(w.get('[data-testid="data-row-25"]').classes().join(' ')).toContain('ring-warning');
+    w.unmount();
+  });
+
+  it('falls back safely for invalid table and row query values', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('fetch', makeDataFetch());
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data?table=unknown&row=abc');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    expect(w.get('[data-testid="tab-student_groups"]').attributes('aria-selected')).toBe('true');
+    expect(w.get('[data-testid="data-row-2"]').classes().join(' ')).not.toContain('ring-warning');
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('หน้า 1 จาก');
     w.unmount();
   });
 });

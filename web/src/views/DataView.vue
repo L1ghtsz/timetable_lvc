@@ -27,12 +27,13 @@ const hadResult = ref(false);
 const staleResult = ref(false);
 let loadSeq = 0;
 const validTab = (tab) => TABLE_ORDER.includes(tab) || tab === RULES_TAB;
+const rowIndexFromQuery = (row) => typeof row === 'string' && /^\d+$/.test(row) ? Number(row) : -1;
 const activeTab = ref(validTab(route.query.table) ? String(route.query.table) : TABLE_ORDER[0]);
 const search = ref('');
 const categoryFilter = ref('');
 const onlyProblems = ref(false);
-const requestedRow = Number(route.query.row);
-const page = ref(requestedRow >= 2 ? Math.floor((requestedRow - 2) / PAGE_SIZE) + 1 : 1);
+const requestedRow = rowIndexFromQuery(route.query.row);
+const page = ref(requestedRow >= 0 ? Math.floor(requestedRow / PAGE_SIZE) + 1 : 1);
 
 const loading = ref(false);
 const creating = ref(false);
@@ -145,7 +146,7 @@ const pageRangeText = computed(() => {
   return `แสดง ${start}–${end} จาก ${total} รายการ${suffix}`;
 });
 
-const focusRow = computed(() => Number(route.query.row) || 0);
+const focusRow = computed(() => rowIndexFromQuery(route.query.row));
 
 watch([search, categoryFilter, onlyProblems], () => {
   page.value = 1;
@@ -154,10 +155,10 @@ watch(totalPages, (tp) => {
   if (page.value > tp) page.value = tp;
 });
 watch(() => [route.query.table, route.query.row], ([tab, row]) => {
-  const rowNumber = Number(row);
-  const targetPage = rowNumber >= 2 ? Math.floor((rowNumber - 2) / PAGE_SIZE) + 1 : 1;
+  const rowIndex = rowIndexFromQuery(row);
+  const targetPage = rowIndex >= 0 ? Math.floor(rowIndex / PAGE_SIZE) + 1 : 1;
   if (validTab(tab) && tab !== activeTab.value) selectTab(String(tab), false, targetPage);
-  else if (rowNumber >= 2) page.value = targetPage;
+  else page.value = targetPage;
 });
 
 const canSolve = computed(() => !!activeId.value && validation.value !== null && validation.value.ok !== false && !saving.value && !solving.value && !loading.value);
@@ -187,8 +188,8 @@ async function load(targetId) {
     tables.value = data.tables || {};
     validation.value = data.validation || { ok: true, errors: [], warnings: [] };
     hadResult.value = Boolean(data.has_result);
-    if (focusRow.value >= 2) {
-      page.value = Math.min(totalPages.value, Math.floor((focusRow.value - 2) / PAGE_SIZE) + 1);
+    if (focusRow.value >= 0) {
+      page.value = Math.min(totalPages.value, Math.floor(focusRow.value / PAGE_SIZE) + 1);
     }
     setLastJob(activeId.value);
   } catch (err) {
@@ -698,7 +699,7 @@ watch(
                 <template v-for="item in pagedRows" :key="item.index">
                   <tr
                     :data-testid="`data-row-${item.rowNum}`"
-                    :class="focusRow === item.rowNum ? 'bg-warning-bg ring-2 ring-inset ring-warning' : item.level === 'error' ? 'border-l-4 border-l-error bg-error-bg/70' : item.level === 'warning' ? 'border-l-4 border-l-warning bg-warning-bg/70' : 'hover:bg-bg-page/70'"
+                    :class="focusRow === item.index ? 'bg-warning-bg ring-2 ring-inset ring-warning' : item.level === 'error' ? 'border-l-4 border-l-error bg-error-bg/70' : item.level === 'warning' ? 'border-l-4 border-l-warning bg-warning-bg/70' : 'hover:bg-bg-page/70'"
                   >
                     <td class="whitespace-nowrap px-4 py-3 align-top font-semibold tabular-nums text-text-muted">
                       <div class="flex items-center gap-1.5">
