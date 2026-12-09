@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Layout Mockup — A4 Landscape (Class View &amp; Teacher View)</title>
+  <style>
+    @page {
+      size: A4 landscape;
+      margin: 0;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: #CBD5E1;
+      font-family: 'Sarabun', 'Noto Sans Thai', 'Leelawadee UI', 'Thonburi', Tahoma, sans-serif;
+      color: #111827;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .preview-note {
+      width: 297mm;
+      max-width: 100%;
+      background: #0F172A;
+      color: #E2E8F0;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .preview-note strong { color: #FFFFFF; }
+
+    /* True A4 Landscape Sheet: 297mm x 210mm, 12mm margins -> 273mm x 186mm content */
+    .a4-page {
+      width: 297mm;
+      height: 210mm;
+      padding: 12mm;
+      background: #FFFFFF;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+      overflow: hidden;
+    }
+
+    /* Header Block: 20mm + 4mm gap */
+    .pdf-header {
+      height: 19.5mm;
+      border-bottom: 0.6pt solid #1F2937;
+      padding-bottom: 2mm;
+      margin-bottom: 3.5mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .header-row-1 {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .school-name {
+      font-size: 13pt;
+      font-weight: 700;
+      color: #111827;
+      line-height: 1.25;
+    }
+    .view-badge {
+      font-size: 9.5pt;
+      font-weight: 700;
+      color: #111827;
+      background: #F3F4F6;
+      border: 0.5pt solid #374151;
+      padding: 1mm 3.5mm;
+      border-radius: 1.5mm;
+      line-height: 1.2;
+    }
+    .header-row-2 {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .entity-title {
+      font-size: 16pt;
+      font-weight: 700;
+      color: #111827;
+      line-height: 1.2;
+    }
+    .header-meta {
+      font-size: 9.5pt;
+      color: #374151;
+      line-height: 1.25;
+    }
+    .header-meta strong {
+      color: #111827;
+      font-weight: 700;
+    }
+
+    /* Timetable Grid: 273mm wide, 16mm header + 5 x 25mm rows = 141mm */
+    .pdf-grid {
+      width: 273mm;
+      border-collapse: collapse;
+      table-layout: fixed;
+      border: 0.6pt solid #1F2937;
+    }
+    .pdf-grid th, .pdf-grid td {
+      border: 0.35pt solid #9CA3AF;
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    /* Exact column widths summing to 273.0 mm (8 teach + 1 break + 1 lunch) */
+    col.c-day   { width: 24.0mm; }
+    col.c-teach { width: 28.5mm; }
+    col.c-break { width: 9.5mm; }
+    col.c-lunch { width: 11.5mm; }
+
+    .pdf-grid thead tr {
+      height: 16mm;
+    }
+    .pdf-grid thead th {
+      background: #F3F4F6;
+      border-bottom: 0.6pt solid #1F2937;
+      padding: 1mm 1mm;
+    }
+    .pdf-grid thead th.col-day-head {
+      border-right: 0.5pt solid #374151;
+      font-size: 9.5pt;
+      font-weight: 700;
+      color: #111827;
+    }
+    .pdf-grid thead th.col-break-head {
+      background: #E5E7EB;
+      padding: 1mm 0.5mm;
+    }
+
+    .p-num {
+      display: block;
+      font-size: 9.5pt;
+      font-weight: 700;
+      color: #111827;
+      line-height: 1.3;
+    }
+    .p-time {
+      display: block;
+      font-size: 7.5pt;
+      font-weight: 400;
+      color: #4B5563;
+      line-height: 1.25;
+      margin-top: 0.5mm;
+    }
+    .p-break-num {
+      display: block;
+      font-size: 8pt;
+      font-weight: 700;
+      color: #374151;
+      line-height: 1.2;
+    }
+    .p-break-time {
+      display: block;
+      font-size: 6.5pt;
+      font-weight: 400;
+      color: #4B5563;
+      line-height: 1.2;
+      margin-top: 0.5mm;
+    }
+
+    .pdf-grid tbody tr {
+      height: 25mm;
+    }
+    .day-cell {
+      background: #F3F4F6;
+      border-right: 0.5pt solid #374151 !important;
+      font-size: 10pt;
+      font-weight: 700;
+      color: #111827;
+      padding: 1mm;
+    }
+    .break-body {
+      background: #E5E7EB;
+      color: #4B5563;
+      font-size: 8.5pt;
+      font-weight: 700;
+      line-height: 1.6;
+      padding: 1mm 0.5mm;
+    }
+    .lesson-cell {
+      background: #FFFFFF;
+      padding: 1.5mm;
+      overflow: hidden;
+    }
+    .empty-cell {
+      background: #FFFFFF;
+      color: #D1D5DB;
+      font-size: 8.5pt;
+    }
+    .l-subj {
+      font-size: 9pt;
+      font-weight: 700;
+      color: #111827;
+      line-height: 1.32;
+      margin-bottom: 0.8mm;
+    }
+    .l-teacher {
+      font-size: 8pt;
+      font-weight: 400;
+      color: #374151;
+      line-height: 1.28;
+      margin-bottom: 0.5mm;
+    }
+    .l-class {
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: #111827;
+      line-height: 1.28;
+      margin-bottom: 0.5mm;
+    }
+    .l-room {
+      font-size: 7.5pt;
+      font-weight: 400;
+      color: #4B5563;
+      line-height: 1.25;
+    }
+
+    /* Summary Note & Footer */
+    .pdf-bottom {
+      margin-top: auto;
+    }
+    .summary-note {
+      font-size: 8pt;
+      color: #4B5563;
+      margin: 2.5mm 0 2mm;
+    }
+    .pdf-footer {
+      border-top: 0.35pt solid #D1D5DB;
+      padding-top: 2mm;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 8.5pt;
+      color: #4B5563;
+    }
+    .footer-center { color: #6B7280; }
+    .footer-page { font-weight: 700; color: #374151; }
+
+    @media print {
+      body { background: #FFFFFF; padding: 0; gap: 0; }
+      .preview-note { display: none; }
+      .a4-page { box-shadow: none; margin: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="preview-note">
+    <div><strong>KAREN PDF Layout Mockup (A4 Landscape 297×210 mm)</strong> · Grayscale-first · ตรงตาม <code>design/pdf-layout.md</code></div>
+    <div>Page 1: ตารางเรียนรายห้อง (Class View) · Page 2: ตารางสอนรายครู (Teacher View)</div>
+  </div>
+
+  <!-- ==================== PAGE 1: CLASS VIEW ==================== -->
+  <section class="a4-page" aria-label="ตัวอย่าง PDF ตารางเรียนประจำชั้น ม.1/1">
+    <div>
+      <header class="pdf-header">
+        <div class="header-row-1">
+          <div class="school-name">โรงเรียนสาธิตพัฒนาวิทยา</div>
+          <div class="view-badge">ตารางเรียนประจำชั้น</div>
+        </div>
+        <div class="header-row-2">
+          <div class="entity-title">ชั้นเรียน: ม.1/1</div>
+          <div class="header-meta">
+            ภาคเรียนที่ <strong>2/2569</strong> &nbsp;|&nbsp; ห้องประจำชั้น: <strong>ห้อง 101</strong> &nbsp;|&nbsp; รวม <strong>34 คาบ/สัปดาห์</strong>
+          </div>
+        </div>
+      </header>
+
+      <table class="pdf-grid">
+        <colgroup>
+          <col class="c-day" />
+          <col class="c-teach" />
+          <col class="c-teach" />
+          <col class="c-break" />
+          <col class="c-teach" />
+          <col class="c-teach" />
+          <col class="c-lunch" />
+          <col class="c-teach" />
+          <col class="c-teach" />
+          <col class="c-teach" />
+          <col class="c-teach" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th class="col-day-head">วัน / คาบ</th>
+            <th><span class="p-num">คาบที่ 1</span><span class="p-time">08:30–09:20</span></th>
+            <th><span class="p-num">คาบที่ 2</span><span class="p-time">09:20–10:10</span></th>
+            <th class="col-break-head"><span class="p-break-num">พัก</span><span class="p-break-time">10:10<br>10:30</span></th>
+            <th><span class="p-num">คาบที่ 3</span><span class="p-time">10:30–11:20</span></th>
+            <th><span class="p-num">คาบที่ 4</span><span class="p-time">11:20–12:10</span></th>
+            <th class="col-break-head"><span class="p-break-num">พัก</span><span class="p-break-time">12:10<br>13:00</span></th>
+            <th><span class="p-num">คาบที่ 5</span><span class="p-time">13:00–13:50</span></th>
+            <th><span class="p-num">คาบที่ 6</span><span class="p-time">13:50–14:40</span></th>
+            <th><span class="p-num">คาบที่ 7</span><span class="p-time">14:40–15:30</span></th>
+            <th><span class="p-num">คาบที่ 8</span><span class="p-time">15:30–16:20</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th class="day-cell">จันทร์</th>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-teacher">ครูสมชาย ใจดี</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">ภาษาไทย</div><div class="l-teacher">ครูรัตนาภรณ์ อักษรไทย</div><div class="l-room">ห้อง 101</div></td>
+            <td class="break-body" rowspan="5">พัก</td>
+            <td class="lesson-cell"><div class="l-subj">วิทยาศาสตร์และเทคโนโลยี</div><div class="l-teacher">ครูธนพล วิทยาการ</div><div class="l-room">ห้องวิทย์ 1</div></td>
+            <td class="lesson-cell"><div class="l-subj">วิทยาศาสตร์และเทคโนโลยี</div><div class="l-teacher">ครูธนพล วิทยาการ</div><div class="l-room">ห้องวิทย์ 1</div></td>
+            <td class="break-body" rowspan="5">พัก<br>กลาง<br>วัน</td>
+            <td class="lesson-cell"><div class="l-subj">ภาษาอังกฤษ</div><div class="l-teacher">ครูเจษฎา อังกฤษดี</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">สังคมศึกษาฯ</div><div class="l-teacher">ครูอรุณี สังคมศึกษา</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">แนะแนว</div><div class="l-teacher">ครูสุนิสา รักษ์เรียน</div><div class="l-room">ห้อง 101</div></td>
+            <td class="empty-cell">–</td>
+          </tr>
+          <tr>
+            <th class="day-cell">อังคาร</th>
+            <td class="lesson-cell"><div class="l-subj">ภาษาอังกฤษ</div><div class="l-teacher">ครูเจษฎา อังกฤษดี</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-teacher">ครูสมชาย ใจดี</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">ประวัติศาสตร์</div><div class="l-teacher">ครูอรุณี สังคมศึกษา</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">ภาษาไทย</div><div class="l-teacher">ครูรัตนาภรณ์ อักษรไทย</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">วิทยาการคำนวณ</div><div class="l-teacher">ครูธนพล วิทยาการ</div><div class="l-room">ห้องคอม 2</div></td>
+            <td class="lesson-cell"><div class="l-subj">วิทยาการคำนวณ</div><div class="l-teacher">ครูธนพล วิทยาการ</div><div class="l-room">ห้องคอม 2</div></td>
+            <td class="lesson-cell"><div class="l-subj">การงานอาชีพ</div><div class="l-teacher">ครูสุนิสา รักษ์เรียน</div><div class="l-room">ห้อง 101</div></td>
+            <td class="empty-cell">–</td>
+          </tr>
+          <tr>
+            <th class="day-cell">พุธ</th>
+            <td class="lesson-cell"><div class="l-subj">ภาษาไทย</div><div class="l-teacher">ครูรัตนาภรณ์ อักษรไทย</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">สังคมศึกษาฯ</div><div class="l-teacher">ครูอรุณี สังคมศึกษา</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-teacher">ครูสมชาย ใจดี</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">ภาษาอังกฤษ</div><div class="l-teacher">ครูเจษฎา อังกฤษดี</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">ศิลปะและดนตรี</div><div class="l-teacher">ครูพิมพ์ชนก ศิลป์งาม</div><div class="l-room">ห้องศิลปะ</div></td>
+            <td class="lesson-cell"><div class="l-subj">ศิลปะและดนตรี</div><div class="l-teacher">ครูพิมพ์ชนก ศิลป์งาม</div><div class="l-room">ห้องศิลปะ</div></td>
+            <td class="lesson-cell"><div class="l-subj">กิจกรรมชุมนุม</div><div class="l-teacher">ครูสุนิสา รักษ์เรียน</div><div class="l-room">ห้อง 101</div></td>
+            <td class="empty-cell">–</td>
+          </tr>
+          <tr>
+            <th class="day-cell">พฤหัสบดี</th>
+            <td class="lesson-cell"><div class="l-subj">วิทยาศาสตร์และเทคโนโลยี</div><div class="l-teacher">ครูธนพล วิทยาการ</div><div class="l-room">ห้องวิทย์ 1</div></td>
+            <td class="lesson-cell"><div class="l-subj">ภาษาอังกฤษ</div><div class="l-teacher">ครูเจษฎา อังกฤษดี</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">ภาษาไทย</div><div class="l-teacher">ครูรัตนาภรณ์ อักษรไทย</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-teacher">ครูสมชาย ใจดี</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">สุขศึกษาและพลศึกษา</div><div class="l-teacher">ครูนัฐวุฒิ พลศึกษา</div><div class="l-room">โรงยิม</div></td>
+            <td class="lesson-cell"><div class="l-subj">สุขศึกษาและพลศึกษา</div><div class="l-teacher">ครูนัฐวุฒิ พลศึกษา</div><div class="l-room">โรงยิม</div></td>
+            <td class="lesson-cell"><div class="l-subj">ลูกเสือ–เนตรนารี</div><div class="l-teacher">ครูนัฐวุฒิ พลศึกษา</div><div class="l-room">สนามกีฬา</div></td>
+            <td class="empty-cell">–</td>
+          </tr>
+          <tr>
+            <th class="day-cell">ศุกร์</th>
+            <td class="lesson-cell"><div class="l-subj">สังคมศึกษาฯ</div><div class="l-teacher">ครูอรุณี สังคมศึกษา</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-teacher">ครูสมชาย ใจดี</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">ภาษาอังกฤษเพิ่มเติม</div><div class="l-teacher">ครูเจษฎา อังกฤษดี</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">วิทยาศาสตร์และเทคโนโลยี</div><div class="l-teacher">ครูธนพล วิทยาการ</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">ภาษาไทย</div><div class="l-teacher">ครูรัตนาภรณ์ อักษรไทย</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">การงานอาชีพ</div><div class="l-teacher">ครูสุนิสา รักษ์เรียน</div><div class="l-room">ห้อง 101</div></td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pdf-bottom">
+      <div class="summary-note">หมายเหตุ: จัดตารางโดยระบบจัดตารางสอนอัตโนมัติ · เรียนทั้งหมด 34 คาบ/สัปดาห์</div>
+      <footer class="pdf-footer">
+        <div>จัดทำเมื่อวันที่ 9 ธันวาคม 2569</div>
+        <div class="footer-center">โรงเรียนสาธิตพัฒนาวิทยา · ภาคเรียนที่ 2/2569</div>
+        <div class="footer-page">หน้า 1 / 12</div>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ==================== PAGE 2: TEACHER VIEW ==================== -->
+  <section class="a4-page" aria-label="ตัวอย่าง PDF ตารางสอนประจำครู ครูสมชาย ใจดี">
+    <div>
+      <header class="pdf-header">
+        <div class="header-row-1">
+          <div class="school-name">โรงเรียนสาธิตพัฒนาวิทยา</div>
+          <div class="view-badge">ตารางสอนประจำครู</div>
+        </div>
+        <div class="header-row-2">
+          <div class="entity-title">ครูสมชาย ใจดี</div>
+          <div class="header-meta">
+            ภาคเรียนที่ <strong>2/2569</strong> &nbsp;|&nbsp; รวม <strong>18 คาบสอน/สัปดาห์</strong> &nbsp;|&nbsp; <strong>4 ห้องเรียน</strong>
+          </div>
+        </div>
+      </header>
+
+      <table class="pdf-grid">
+        <colgroup>
+          <col class="c-day" />
+          <col class="c-teach" />
+          <col class="c-teach" />
+          <col class="c-break" />
+          <col class="c-teach" />
+          <col class="c-teach" />
+          <col class="c-lunch" />
+          <col class="c-teach" />
+          <col class="c-teach" />
+          <col class="c-teach" />
+          <col class="c-teach" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th class="col-day-head">วัน / คาบ</th>
+            <th><span class="p-num">คาบที่ 1</span><span class="p-time">08:30–09:20</span></th>
+            <th><span class="p-num">คาบที่ 2</span><span class="p-time">09:20–10:10</span></th>
+            <th class="col-break-head"><span class="p-break-num">พัก</span><span class="p-break-time">10:10<br>10:30</span></th>
+            <th><span class="p-num">คาบที่ 3</span><span class="p-time">10:30–11:20</span></th>
+            <th><span class="p-num">คาบที่ 4</span><span class="p-time">11:20–12:10</span></th>
+            <th class="col-break-head"><span class="p-break-num">พัก</span><span class="p-break-time">12:10<br>13:00</span></th>
+            <th><span class="p-num">คาบที่ 5</span><span class="p-time">13:00–13:50</span></th>
+            <th><span class="p-num">คาบที่ 6</span><span class="p-time">13:50–14:40</span></th>
+            <th><span class="p-num">คาบที่ 7</span><span class="p-time">14:40–15:30</span></th>
+            <th><span class="p-num">คาบที่ 8</span><span class="p-time">15:30–16:20</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th class="day-cell">จันทร์</th>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-class">ม.1/1</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-class">ม.1/2</div><div class="l-room">ห้อง 102</div></td>
+            <td class="break-body" rowspan="5">พัก</td>
+            <td class="empty-cell">–</td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์เพิ่มเติม</div><div class="l-class">ม.2/1</div><div class="l-room">ห้อง 201</div></td>
+            <td class="break-body" rowspan="5">พัก<br>กลาง<br>วัน</td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์เพิ่มเติม</div><div class="l-class">ม.2/2</div><div class="l-room">ห้อง 202</div></td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+          </tr>
+          <tr>
+            <th class="day-cell">อังคาร</th>
+            <td class="empty-cell">–</td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-class">ม.1/1</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์เพิ่มเติม</div><div class="l-class">ม.2/1</div><div class="l-room">ห้อง 201</div></td>
+            <td class="empty-cell">–</td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-class">ม.1/2</div><div class="l-room">ห้อง 102</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์เพิ่มเติม</div><div class="l-class">ม.2/2</div><div class="l-room">ห้อง 202</div></td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+          </tr>
+          <tr>
+            <th class="day-cell">พุธ</th>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์เพิ่มเติม</div><div class="l-class">ม.2/1</div><div class="l-room">ห้อง 201</div></td>
+            <td class="empty-cell">–</td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-class">ม.1/1</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-class">ม.1/2</div><div class="l-room">ห้อง 102</div></td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+          </tr>
+          <tr>
+            <th class="day-cell">พฤหัสบดี</th>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์เพิ่มเติม</div><div class="l-class">ม.2/2</div><div class="l-room">ห้อง 202</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-class">ม.1/2</div><div class="l-room">ห้อง 102</div></td>
+            <td class="empty-cell">–</td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-class">ม.1/1</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์เพิ่มเติม</div><div class="l-class">ม.2/1</div><div class="l-room">ห้อง 201</div></td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+          </tr>
+          <tr>
+            <th class="day-cell">ศุกร์</th>
+            <td class="empty-cell">–</td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-class">ม.1/1</div><div class="l-room">ห้อง 101</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์เพิ่มเติม</div><div class="l-class">ม.2/2</div><div class="l-room">ห้อง 202</div></td>
+            <td class="lesson-cell"><div class="l-subj">คณิตศาสตร์พื้นฐาน</div><div class="l-class">ม.1/2</div><div class="l-room">ห้อง 102</div></td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+            <td class="empty-cell">–</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pdf-bottom">
+      <div class="summary-note">หมายเหตุ: จัดตารางโดยระบบจัดตารางสอนอัตโนมัติ · สอนทั้งหมด 18 คาบ/สัปดาห์ (4 ห้องเรียน)</div>
+      <footer class="pdf-footer">
+        <div>จัดทำเมื่อวันที่ 9 ธันวาคม 2569</div>
+        <div class="footer-center">โรงเรียนสาธิตพัฒนาวิทยา · ภาคเรียนที่ 2/2569</div>
+        <div class="footer-page">หน้า 1 / 25</div>
+      </footer>
+    </div>
+  </section>
+
+</body>
+</html>

@@ -1,0 +1,1490 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UI Mockup — ระบบจัดตารางสอนอัตโนมัติ</title>
+  <style>
+    :root {
+      --color-primary: #1D4ED8;
+      --color-primary-hover: #1E40AF;
+      --color-primary-soft: #EFF6FF;
+      --color-primary-border: #BFDBFE;
+
+      --color-bg-page: #F8FAFC;
+      --color-bg-surface: #FFFFFF;
+      --color-bg-subtle: #F1F5F9;
+
+      --color-border: #E2E8F0;
+      --color-border-strong: #CBD5E1;
+
+      --color-text-primary: #0F172A;
+      --color-text-secondary: #475569;
+      --color-text-muted: #64748B;
+
+      --color-success: #15803D;
+      --color-success-bg: #F0FDF4;
+      --color-success-border: #BBF7D0;
+
+      --color-warning: #B45309;
+      --color-warning-bg: #FFFBEB;
+      --color-warning-border: #FDE68A;
+
+      --color-error: #B91C1C;
+      --color-error-bg: #FEF2F2;
+      --color-error-border: #FECACA;
+
+      --color-info: #0369A1;
+      --color-info-bg: #F0F9FF;
+      --color-info-border: #BAE6FD;
+
+      --color-break-bg: #EEF2F6;
+      --color-empty-cell: #FAFBFD;
+
+      --day-mon: #EAB308;
+      --day-tue: #EC4899;
+      --day-wed: #16A34A;
+      --day-thu: #EA580C;
+      --day-fri: #0284C7;
+
+      --font-sans: 'Sarabun', 'Noto Sans Thai', 'Leelawadee UI', 'Thonburi', Tahoma, system-ui, -apple-system, sans-serif;
+      --radius-card: 12px;
+      --radius-ctrl: 8px;
+      --radius-pill: 999px;
+      --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.6;
+      color: var(--color-text-primary);
+      background: var(--color-bg-page);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Mockup Showcase Nav Strip (Design Review Helper) */
+    .mockup-banner {
+      background: #0F172A;
+      color: #E2E8F0;
+      font-size: 13px;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .mockup-banner strong { color: #FFFFFF; }
+    .mockup-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .mockup-nav a {
+      color: #CBD5E1;
+      text-decoration: none;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      font-weight: 500;
+    }
+    .mockup-nav a:hover {
+      background: rgba(255, 255, 255, 0.18);
+      color: #FFFFFF;
+    }
+
+    /* App Top Bar */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--color-bg-surface);
+      border-bottom: 1px solid var(--color-border);
+    }
+    .app-header-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--color-primary);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.3;
+      margin: 0;
+    }
+    .brand-sub {
+      font-size: 13px;
+      color: var(--color-text-secondary);
+      margin: 0;
+      line-height: 1.35;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .school-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--color-bg-subtle);
+      color: var(--color-text-secondary);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-pill);
+      padding: 5px 12px;
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+
+    /* Stepper */
+    .stepper-wrap {
+      background: var(--color-bg-surface);
+      border-bottom: 1px solid var(--color-border);
+      padding: 14px 20px;
+    }
+    .stepper {
+      max-width: 1040px;
+      margin: 0 auto;
+      list-style: none;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+    }
+    .step-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: var(--radius-ctrl);
+      font-size: 13.5px;
+      color: var(--color-text-muted);
+    }
+    .step-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1.5px solid var(--color-border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      flex-shrink: 0;
+      background: #FFFFFF;
+    }
+    .step-item.done { color: var(--color-text-primary); }
+    .step-item.done .step-num {
+      background: var(--color-success);
+      border-color: var(--color-success);
+      color: #FFFFFF;
+    }
+    .step-item.active {
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+      font-weight: 700;
+    }
+    .step-item.active .step-num {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+      color: #FFFFFF;
+    }
+    .step-item.error .step-num {
+      background: var(--color-error);
+      border-color: var(--color-error);
+      color: #FFFFFF;
+    }
+    .stepper-mobile {
+      display: none;
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    .stepper-mobile-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .stepper-mobile-bars {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 5px;
+    }
+    .stepper-mobile-bars span {
+      height: 5px;
+      border-radius: 99px;
+      background: var(--color-border);
+    }
+    .stepper-mobile-bars span.done { background: var(--color-success); }
+    .stepper-mobile-bars span.active { background: var(--color-primary); }
+
+    /* Layout Containers */
+    .screen-section {
+      padding: 28px 20px 12px;
+    }
+    .screen-label {
+      max-width: 920px;
+      margin: 0 auto 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--color-text-muted);
+    }
+    .screen-label.wide { max-width: 1240px; }
+    .screen-label::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--color-border-strong);
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    .container-wide {
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--color-bg-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 24px;
+      margin-bottom: 18px;
+    }
+    .card-header-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .step-tag {
+      display: inline-block;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--color-primary);
+      background: var(--color-primary-soft);
+      border: 1px solid var(--color-primary-border);
+      border-radius: var(--radius-pill);
+      padding: 3px 11px;
+      margin-bottom: 8px;
+    }
+    h2 {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.4;
+      margin: 0 0 6px;
+    }
+    h3 {
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.45;
+      margin: 0 0 8px;
+    }
+    .lead {
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: 15.5px;
+    }
+    .muted {
+      color: var(--color-text-muted);
+      font-size: 13.5px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: var(--radius-ctrl);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.35;
+      cursor: pointer;
+      border: 1px solid transparent;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .btn-primary {
+      background: var(--color-primary);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover { background: var(--color-primary-hover); }
+    .btn-secondary {
+      background: var(--color-bg-surface);
+      color: var(--color-text-primary);
+      border-color: var(--color-border-strong);
+    }
+    .btn-secondary:hover { background: var(--color-bg-subtle); }
+    .btn-outline-primary {
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+      border-color: var(--color-primary-border);
+    }
+    .btn-outline-primary:hover { background: #DBEAFE; }
+    .btn-sm {
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 13.5px;
+    }
+    .btn[disabled] {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    /* Step 1 Template Card */
+    .template-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 20px;
+      align-items: center;
+    }
+    .template-action {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    details.sheet-guide {
+      margin-top: 14px;
+      background: var(--color-bg-page);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-ctrl);
+      padding: 10px 14px;
+    }
+    details.sheet-guide summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14.5px;
+      color: var(--color-primary);
+    }
+    .sheet-list {
+      margin: 10px 0 2px;
+      padding-left: 18px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px 18px;
+      font-size: 14px;
+      color: var(--color-text-secondary);
+    }
+    .sheet-list code {
+      background: #E2E8F0;
+      color: #0F172A;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-family: Consolas, monospace;
+      font-size: 12.5px;
+    }
+
+    /* Step 2 Dropzone */
+    .dropzone {
+      margin-top: 16px;
+      border: 2px dashed #94A3B8;
+      border-radius: var(--radius-card);
+      background: #F8FAFC;
+      padding: 36px 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .dropzone-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .dropzone-title {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .dropzone-or {
+      font-size: 13.5px;
+      color: var(--color-text-muted);
+    }
+
+    /* Alerts & Banners */
+    .alert {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid;
+      font-size: 15px;
+    }
+    .alert-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .alert-success {
+      background: var(--color-success-bg);
+      border-color: var(--color-success-border);
+      color: var(--color-success);
+    }
+    .alert-success .alert-icon { background: var(--color-success); color: #FFF; }
+    .alert-warning {
+      background: var(--color-warning-bg);
+      border-color: var(--color-warning-border);
+      color: var(--color-warning);
+    }
+    .alert-warning .alert-icon { background: var(--color-warning); color: #FFF; }
+    .alert-error {
+      background: var(--color-error-bg);
+      border-color: var(--color-error-border);
+      color: var(--color-error);
+    }
+    .alert-error .alert-icon { background: var(--color-error); color: #FFF; }
+    .alert-info {
+      background: var(--color-info-bg);
+      border-color: var(--color-info-border);
+      color: var(--color-info);
+    }
+    .alert-info .alert-icon { background: var(--color-info); color: #FFF; }
+    .alert-body strong { display: block; font-size: 15.5px; margin-bottom: 2px; }
+    .alert-body p { margin: 0; color: var(--color-text-primary); font-size: 14.5px; }
+
+    /* Step 3 Summary & Issues */
+    .file-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--color-bg-subtle);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-ctrl);
+      padding: 10px 14px;
+      margin-bottom: 16px;
+    }
+    .file-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 14.5px;
+    }
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 16px 0;
+    }
+    .stat-box {
+      background: var(--color-bg-page);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-ctrl);
+      padding: 12px 14px;
+    }
+    .stat-label {
+      font-size: 13px;
+      color: var(--color-text-secondary);
+    }
+    .stat-value {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--color-text-primary);
+      line-height: 1.35;
+    }
+    .issue-list {
+      list-style: none;
+      padding: 0;
+      margin: 10px 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .issue-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-ctrl);
+      font-size: 14.5px;
+      border: 1px solid;
+    }
+    .issue-item.err {
+      background: var(--color-error-bg);
+      border-color: var(--color-error-border);
+    }
+    .issue-item.warn {
+      background: var(--color-warning-bg);
+      border-color: var(--color-warning-border);
+    }
+    .issue-chip {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 12.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .issue-item.err .issue-chip { background: #FEE2E2; color: var(--color-error); }
+    .issue-item.warn .issue-chip { background: #FEF3C7; color: var(--color-warning); }
+
+    .card-footer-bar {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--color-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .footer-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Step 4 Solving Progress */
+    .solve-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    .progress-card {
+      text-align: center;
+      padding: 32px 24px;
+    }
+    .spinner-ring {
+      width: 48px;
+      height: 48px;
+      border: 4px solid var(--color-primary-border);
+      border-top-color: var(--color-primary);
+      border-radius: 50%;
+      margin: 0 auto 14px;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .progress-track {
+      height: 8px;
+      background: var(--color-border);
+      border-radius: 99px;
+      overflow: hidden;
+      margin: 14px auto;
+      max-width: 340px;
+      position: relative;
+    }
+    .progress-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 42%;
+      background: var(--color-primary);
+      border-radius: 99px;
+      animation: glide 1.8s ease-in-out infinite;
+    }
+    @keyframes glide {
+      0% { left: -40%; }
+      100% { left: 100%; }
+    }
+
+    /* Step 5 Preview & Timetable Grid */
+    .result-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .badge-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--color-success-bg);
+      color: var(--color-success);
+      border: 1px solid var(--color-success-border);
+      vertical-align: middle;
+      margin-left: 8px;
+    }
+    .tabs-bar {
+      display: inline-flex;
+      background: var(--color-bg-subtle);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--color-border);
+      gap: 4px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      min-height: 40px;
+      padding: 8px 18px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--color-text-secondary);
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #FFFFFF;
+      color: var(--color-primary);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+    .picker-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      background: var(--color-bg-page);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-ctrl);
+      margin-bottom: 14px;
+    }
+    .picker-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .picker-select {
+      min-height: 40px;
+      padding: 6px 12px;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-ctrl);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--color-text-primary);
+      background: #FFFFFF;
+      min-width: 180px;
+    }
+    .picker-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .meta-chip {
+      font-size: 13.5px;
+      color: var(--color-text-secondary);
+      background: #FFFFFF;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-pill);
+      padding: 5px 12px;
+    }
+    .scroll-hint {
+      display: none;
+      font-size: 12.5px;
+      color: var(--color-text-muted);
+      margin-bottom: 6px;
+    }
+
+    /* Timetable Table */
+    .table-scroll-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--color-border-strong);
+      border-radius: 10px;
+      background: #FFFFFF;
+    }
+    .tt-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      min-width: 1040px;
+    }
+    .tt-table th, .tt-table td {
+      border: 1px solid var(--color-border);
+      vertical-align: middle;
+    }
+    .tt-table thead th {
+      background: var(--color-bg-subtle);
+      color: var(--color-text-primary);
+      padding: 9px 6px;
+      text-align: center;
+      border-bottom: 2px solid var(--color-border-strong);
+    }
+    .tt-col-day { width: 92px; }
+    .tt-col-break { width: 38px; }
+    .tt-col-lunch { width: 46px; }
+    .tt-period-num {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+    .tt-period-time {
+      display: block;
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--color-text-muted);
+      line-height: 1.3;
+      margin-top: 2px;
+    }
+    .tt-day-cell {
+      background: #FFFFFF;
+      font-weight: 700;
+      font-size: 14px;
+      text-align: center;
+      padding: 10px 8px;
+      border-left: 4px solid var(--color-border-strong);
+      position: sticky;
+      left: 0;
+      z-index: 2;
+    }
+    .tt-day-cell.mon { border-left-color: var(--day-mon); }
+    .tt-day-cell.tue { border-left-color: var(--day-tue); }
+    .tt-day-cell.wed { border-left-color: var(--day-wed); }
+    .tt-day-cell.thu { border-left-color: var(--day-thu); }
+    .tt-day-cell.fri { border-left-color: var(--day-fri); }
+
+    .tt-break-head {
+      background: var(--color-break-bg) !important;
+      color: var(--color-text-muted) !important;
+      padding: 6px 2px !important;
+    }
+    .tt-break-cell {
+      background: repeating-linear-gradient(
+        -45deg,
+        #EEF2F6,
+        #EEF2F6 6px,
+        #E5EBF2 6px,
+        #E5EBF2 12px
+      );
+      text-align: center;
+      color: var(--color-text-muted);
+      font-weight: 700;
+      font-size: 12px;
+      line-height: 1.5;
+      padding: 6px 2px;
+    }
+
+    .tt-lesson-cell {
+      padding: 7px 7px;
+      height: 78px;
+      vertical-align: middle;
+      text-align: center;
+      background: #FFFFFF;
+      transition: background 0.12s ease;
+    }
+    .tt-lesson-cell:hover {
+      background: #F8FAFF;
+    }
+    .tt-empty-cell {
+      background: var(--color-empty-cell);
+      text-align: center;
+      color: #CBD5E1;
+      font-size: 15px;
+      height: 78px;
+    }
+    .cell-subject {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--color-text-primary);
+      line-height: 1.32;
+      margin-bottom: 3px;
+    }
+    .cell-teacher {
+      font-size: 12px;
+      color: var(--color-text-secondary);
+      line-height: 1.3;
+      margin-bottom: 3px;
+    }
+    .cell-class-pill {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--color-primary);
+      background: var(--color-primary-soft);
+      border: 1px solid var(--color-primary-border);
+      border-radius: 5px;
+      padding: 1px 7px;
+      line-height: 1.35;
+      margin-bottom: 3px;
+    }
+    .cell-room {
+      display: inline-block;
+      font-size: 11.5px;
+      color: var(--color-text-muted);
+      line-height: 1.3;
+    }
+    .cell-room.special {
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-weight: 600;
+    }
+
+    /* Step 6 Export Cards */
+    .export-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin: 18px 0;
+    }
+    .export-card {
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-card);
+      padding: 18px;
+      background: var(--color-bg-page);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .export-card.featured {
+      background: var(--color-primary-soft);
+      border-color: var(--color-primary-border);
+    }
+    .export-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0 0 4px;
+    }
+    .export-meta {
+      font-size: 13.5px;
+      color: var(--color-text-secondary);
+      margin: 0;
+    }
+    .single-export-box {
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-ctrl);
+      padding: 14px 16px;
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    /* Responsive Phone Rules */
+    @media (max-width: 900px) {
+      .template-grid, .solve-grid, .export-grid { grid-template-columns: 1fr; }
+      .template-action { align-items: stretch; }
+      .sheet-list { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 768px) {
+      .school-pill, .brand-sub { display: none; }
+      .stepper { display: none; }
+      .stepper-mobile { display: block; }
+      .screen-section { padding: 20px 12px 8px; }
+      .card { padding: 16px; }
+      .stat-grid { grid-template-columns: repeat(2, 1fr); }
+      .scroll-hint { display: block; }
+      .tt-day-cell {
+        box-shadow: 2px 0 6px rgba(15, 23, 42, 0.08);
+      }
+      .card-footer-bar, .footer-actions, .picker-left, .picker-right {
+        width: 100%;
+      }
+      .footer-actions .btn, .export-card .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Design Review Jump Bar (for FRIDAY & Hojun — not part of final app) -->
+  <div class="mockup-banner">
+    <div><strong>KAREN UI Mockup</strong> · Static HTML/CSS (No JS) · ลองย่อหน้าต่างเป็น 375px เพื่อดูหน้าจอมือถือ</div>
+    <nav class="mockup-nav" aria-label="ข้ามไปยังขั้นตอน">
+      <a href="#step-1-2">ขั้นตอน 1–2: แม่แบบและอัปโหลด</a>
+      <a href="#step-3">ขั้นตอน 3: ตรวจข้อมูล</a>
+      <a href="#step-4">ขั้นตอน 4: จัดตาราง</a>
+      <a href="#step-5">ขั้นตอน 5: ดูตัวอย่าง (ห้อง/ครู)</a>
+      <a href="#step-6">ขั้นตอน 6: ดาวน์โหลด PDF</a>
+    </nav>
+  </div>
+
+  <!-- Global Top App Bar -->
+  <header class="app-header">
+    <div class="app-header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+            <line x1="9" y1="10" x2="9" y2="22"></line>
+            <line x1="15" y1="10" x2="15" y2="22"></line>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">ระบบจัดตารางสอนอัตโนมัติ</h1>
+          <p class="brand-sub">จัดตารางเรียน–ตารางสอนไม่ชนกันจากไฟล์ Excel</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="school-pill">โรงเรียนสาธิตพัฒนาวิทยา · ภาคเรียนที่ 2/2569</span>
+        <button class="btn btn-secondary btn-sm" type="button">เริ่มใหม่</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Global 6-Step Progress Bar (shown in active Step 5 state as example) -->
+  <nav class="stepper-wrap" aria-label="ขั้นตอนการใช้งาน">
+    <ol class="stepper">
+      <li class="step-item done"><span class="step-num">✓</span><span>ดาวน์โหลดแม่แบบ</span></li>
+      <li class="step-item done"><span class="step-num">✓</span><span>อัปโหลดไฟล์</span></li>
+      <li class="step-item done"><span class="step-num">✓</span><span>ตรวจข้อมูล</span></li>
+      <li class="step-item done"><span class="step-num">✓</span><span>จัดตาราง</span></li>
+      <li class="step-item active"><span class="step-num">5</span><span>ดูตัวอย่าง</span></li>
+      <li class="step-item"><span class="step-num">6</span><span>ดาวน์โหลด PDF</span></li>
+    </ol>
+    <div class="stepper-mobile">
+      <div class="stepper-mobile-top">
+        <span>ขั้นตอนที่ 5 จาก 6: ดูตัวอย่างตารางสอน</span>
+        <span class="muted">83%</span>
+      </div>
+      <div class="stepper-mobile-bars">
+        <span class="done"></span><span class="done"></span><span class="done"></span>
+        <span class="done"></span><span class="active"></span><span></span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ==================== SCREEN 1 & 2: TEMPLATE + UPLOAD ==================== -->
+  <section id="step-1-2" class="screen-section">
+    <div class="screen-label">หน้าจอที่ 1–2 · ดาวน์โหลดแม่แบบ &amp; อัปโหลดไฟล์ Excel</div>
+    <div class="container">
+
+      <!-- Step 1 Card -->
+      <div class="card">
+        <div class="template-grid">
+          <div>
+            <span class="step-tag">ขั้นตอนที่ 1</span>
+            <h2>เตรียมข้อมูลด้วยไฟล์แม่แบบ Excel</h2>
+            <p class="lead">หากยังไม่มีไฟล์ข้อมูล ให้ดาวน์โหลดไฟล์แม่แบบ (.xlsx) ไปกรอกรายชื่อครู ห้องเรียน รายวิชา และภาระงานสอนให้ครบทั้ง 7 ชีต</p>
+          </div>
+          <div class="template-action">
+            <a class="btn btn-outline-primary" href="#step-1-2">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              ดาวน์โหลดไฟล์แม่แบบ (.xlsx)
+            </a>
+            <span class="muted">ห้ามเปลี่ยนชื่อชีตและหัวตารางแถวที่ 1</span>
+          </div>
+        </div>
+
+        <details class="sheet-guide" open>
+          <summary>ดูรายการ 7 ชีตที่ต้องกรอกในไฟล์ Excel</summary>
+          <ul class="sheet-list">
+            <li><code>settings</code> — ชื่อโรงเรียน ภาคเรียน และวันเปิดสอน</li>
+            <li><code>periods</code> — คาบเรียน เวลา และช่วงพัก/พักกลางวัน</li>
+            <li><code>teachers</code> — รายชื่อครู คาบสูงสุด/วัน และคาบไม่สะดวก</li>
+            <li><code>classes</code> — รายชื่อห้องเรียนและห้องประจำชั้น</li>
+            <li><code>rooms</code> — ห้องเรียนทั่วไปและห้องปฏิบัติการ</li>
+            <li><code>subjects</code> — รายชื่อวิชาและประเภทห้องที่ใช้</li>
+            <li><code>assignments</code> — การมอบหมายสอน (ห้อง วิชา ครู กี่คาบ/สัปดาห์)</li>
+          </ul>
+        </details>
+      </div>
+
+      <!-- Step 2 Card -->
+      <div class="card">
+        <span class="step-tag">ขั้นตอนที่ 2</span>
+        <h2>อัปโหลดไฟล์ข้อมูลตารางสอน (.xlsx)</h2>
+        <p class="lead">เมื่อกรอกข้อมูลเรียบร้อยแล้ว ให้นำไฟล์มาวางด้านล่าง ระบบจะตรวจสอบความถูกต้องให้ทันที</p>
+
+        <div class="dropzone">
+          <div class="dropzone-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <p class="dropzone-title">ลากไฟล์ Excel (.xlsx) มาวางที่นี่</p>
+          <span class="dropzone-or">หรือ</span>
+          <button class="btn btn-primary" type="button">เลือกไฟล์จากเครื่อง</button>
+          <span class="muted">รองรับเฉพาะไฟล์ .xlsx ขนาดไม่เกิน 5 MB</span>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 3: VALIDATION RESULTS ==================== -->
+  <section id="step-3" class="screen-section">
+    <div class="screen-label">หน้าจอที่ 3 · ตรวจข้อมูล (แสดงทั้งกรณีผ่านมีคำเตือน และกรณีพบข้อผิดพลาด)</div>
+    <div class="container">
+
+      <!-- State A: Passed with warnings -->
+      <div class="card">
+        <div class="file-bar">
+          <div class="file-info">
+            <span>📄 timetable_satit_2569.xlsx</span>
+            <span class="muted">(46 KB)</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" type="button">เปลี่ยนไฟล์ / อัปโหลดใหม่</button>
+        </div>
+
+        <div class="alert alert-success">
+          <span class="alert-icon">✓</span>
+          <div class="alert-body">
+            <strong>ข้อมูลผ่านการตรวจสอบ พร้อมจัดตารางสอน (มีคำเตือน 1 รายการ)</strong>
+            <p>ไม่พบข้อผิดพลาดร้ายแรง คุณสามารถเริ่มจัดตารางได้ทันที หรือตรวจดูคำเตือนด้านล่างก่อน</p>
+          </div>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-label">ครูผู้สอน</div><div class="stat-value">25 คน</div></div>
+          <div class="stat-box"><div class="stat-label">ห้องเรียน</div><div class="stat-value">12 ห้อง</div></div>
+          <div class="stat-box"><div class="stat-label">รายวิชา</div><div class="stat-value">18 วิชา</div></div>
+          <div class="stat-box"><div class="stat-label">ห้อง/สถานที่สอน</div><div class="stat-value">18 ห้อง</div></div>
+          <div class="stat-box"><div class="stat-label">รายการมอบหมายสอน</div><div class="stat-value">132 รายการ</div></div>
+          <div class="stat-box"><div class="stat-label">คาบสอนรวม / ช่องเวลา</div><div class="stat-value">340 / 480 คาบ</div></div>
+        </div>
+
+        <h3>คำเตือนที่ควรตรวจสอบ (1 รายการ) — ยังสามารถจัดตารางต่อได้</h3>
+        <ul class="issue-list">
+          <li class="issue-item warn">
+            <span class="issue-chip">ชีต teachers · แถวที่ 8</span>
+            <span>ครูธนพล วิทยาการ มีภาระสอน 26 คาบต่อสัปดาห์ จากช่องเวลาที่ว่างทั้งหมด 28 คาบ (ตารางอาจจัดได้แน่น)</span>
+          </li>
+        </ul>
+
+        <div class="card-footer-bar">
+          <details>
+            <summary class="muted" style="cursor:pointer;font-weight:600;">ตั้งค่าเพิ่มเติม (เวลาสูงสุด: 60 วินาที)</summary>
+            <div style="margin-top:8px;">
+              <label class="muted">ระยะเวลาสูงสุดในการจัดตาราง: </label>
+              <select class="picker-select" style="min-height:34px;min-width:150px;font-size:13.5px;">
+                <option>30 วินาที</option>
+                <option selected>60 วินาที (แนะนำ)</option>
+                <option>120 วินาที</option>
+              </select>
+            </div>
+          </details>
+          <div class="footer-actions">
+            <button class="btn btn-secondary" type="button">อัปโหลดไฟล์ใหม่</button>
+            <button class="btn btn-primary" type="button">เริ่มจัดตารางสอน →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- State B: Validation Error Example -->
+      <div class="card">
+        <div class="alert alert-error">
+          <span class="alert-icon">!</span>
+          <div class="alert-body">
+            <strong>ตัวอย่างสถานะ Error: พบข้อผิดพลาด 2 รายการ ยังไม่สามารถจัดตารางได้</strong>
+            <p>กรุณาเปิดไฟล์ Excel แก้ไขตามรายการด้านล่าง บันทึกไฟล์ แล้วกดปุ่ม "อัปโหลดไฟล์ใหม่"</p>
+          </div>
+        </div>
+
+        <h3 style="margin-top:16px;">พบข้อผิดพลาดที่ต้องแก้ไขก่อนจัดตาราง (2 รายการ)</h3>
+        <ul class="issue-list">
+          <li class="issue-item err">
+            <span class="issue-chip">ชีต assignments · แถวที่ 14</span>
+            <span>ไม่พบรหัสครู "T99" ในชีต teachers กรุณาตรวจสอบตัวสะกดให้ตรงกัน</span>
+          </li>
+          <li class="issue-item err">
+            <span class="issue-chip">ชีต teachers · แถวที่ 4</span>
+            <span>ครูสมชาย ใจดี มีคาบสอนรวม 32 คาบ แต่มีช่องเวลาที่ว่างเพียง 30 คาบ (หักคาบไม่สะดวกสอนแล้ว)</span>
+          </li>
+        </ul>
+
+        <div class="card-footer-bar">
+          <span class="muted">กรุณาแก้ไขข้อผิดพลาดในไฟล์ Excel แล้วอัปโหลดใหม่อีกครั้ง</span>
+          <div class="footer-actions">
+            <button class="btn btn-primary" type="button">อัปโหลดไฟล์ใหม่</button>
+            <button class="btn btn-secondary" type="button" disabled>เริ่มจัดตารางสอน</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 4: SOLVING PROGRESS & INFEASIBLE ==================== -->
+  <section id="step-4" class="screen-section">
+    <div class="screen-label">หน้าจอที่ 4 · จัดตาราง (สถานะกำลังดำเนินการ และสถานะจัดตารางไม่ได้)</div>
+    <div class="container">
+      <div class="solve-grid">
+
+        <!-- Loading State -->
+        <div class="card progress-card">
+          <div class="spinner-ring" aria-hidden="true"></div>
+          <h2>กำลังจัดตารางสอนอัตโนมัติ...</h2>
+          <p class="lead">ใช้เวลาไปแล้ว <strong>14 วินาที</strong> <span class="muted">(สูงสุดไม่เกิน 60 วินาที)</span></p>
+          <div class="progress-track"><div class="progress-fill"></div></div>
+          <p style="font-size:14.5px;color:var(--color-primary);font-weight:600;margin:10px 0 6px;">
+            กำลังจัดวางคาบคู่และห้องปฏิบัติการเฉพาะทาง...
+          </p>
+          <p class="muted" style="margin:0;">กรุณาอย่าปิดหน้าต่างนี้ ระบบจะแสดงตารางทันทีเมื่อจัดเสร็จ</p>
+        </div>
+
+        <!-- Infeasible / Error State -->
+        <div class="card">
+          <div class="alert alert-error">
+            <span class="alert-icon">!</span>
+            <div class="alert-body">
+              <strong>ไม่สามารถจัดตารางให้ครบทุกเงื่อนไขได้</strong>
+              <p>เงื่อนไขในไฟล์อาจแน่นเกินไป กรุณาตรวจสอบสาเหตุที่เป็นไปได้ด้านล่าง</p>
+            </div>
+          </div>
+          <ul class="issue-list" style="margin-top:12px;">
+            <li class="issue-item err">
+              <span class="issue-chip">ห้องปฏิบัติการ</span>
+              <span>วิชาประเภทห้องวิทย์ (science_lab) ต้องการรวม 42 คาบ/สัปดาห์ แต่โรงเรียนมีห้องวิทย์ว่างรวม 40 คาบ</span>
+            </li>
+          </ul>
+          <div class="footer-actions" style="margin-top:16px;">
+            <button class="btn btn-primary btn-sm" type="button">อัปโหลดไฟล์ที่แก้ไขแล้ว</button>
+            <button class="btn btn-secondary btn-sm" type="button">ลองใหม่ (เพิ่มเวลา 120 วินาที)</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 5: PREVIEW (CLASS VIEW + TEACHER VIEW) ==================== -->
+  <section id="step-5" class="screen-section">
+    <div class="screen-label wide">หน้าจอที่ 5 · ดูตัวอย่างตารางสอน (แท็บรายห้องเรียน และแท็บรายครูผู้สอน)</div>
+    <div class="container-wide">
+
+      <!-- 5A: Class View -->
+      <div class="card">
+        <div class="result-bar">
+          <div>
+            <h2 style="margin-bottom:4px;">
+              โรงเรียนสาธิตพัฒนาวิทยา · ภาคเรียนที่ 2/2569
+              <span class="badge-status">✓ จัดตารางสมบูรณ์แบบ</span>
+            </h2>
+            <p class="muted" style="margin:0;">จัดครบ 340 คาบสอน · ไม่พบคาบชนกัน · ใช้เวลา 4.2 วินาที</p>
+          </div>
+          <div class="footer-actions">
+            <a class="btn btn-secondary" href="#step-1-2">อัปโหลดไฟล์ใหม่</a>
+            <a class="btn btn-primary" href="#step-6">ดาวน์โหลด PDF →</a>
+          </div>
+        </div>
+
+        <div class="tabs-bar" role="tablist">
+          <button class="tab-btn active" role="tab" aria-selected="true" type="button">ดูรายห้องเรียน (12 ห้อง)</button>
+          <button class="tab-btn" role="tab" aria-selected="false" type="button">ดูรายครูผู้สอน (25 คน)</button>
+        </div>
+
+        <div class="picker-bar">
+          <div class="picker-left">
+            <label for="class-select" style="font-weight:600;font-size:14.5px;">เลือกห้องเรียน:</label>
+            <select id="class-select" class="picker-select">
+              <option selected>ม.1/1</option>
+              <option>ม.1/2</option>
+              <option>ม.1/3</option>
+              <option>ม.2/1</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" type="button" disabled>‹ ก่อนหน้า</button>
+            <button class="btn btn-secondary btn-sm" type="button">ถัดไป ›</button>
+          </div>
+          <div class="picker-right">
+            <span class="meta-chip">ห้องประจำชั้น: <strong>ห้อง 101</strong> · เรียน <strong>32 คาบ/สัปดาห์</strong></span>
+            <button class="btn btn-outline-primary btn-sm" type="button">ดาวน์โหลด PDF ห้องนี้</button>
+          </div>
+        </div>
+
+        <div class="scroll-hint">เลื่อนตารางซ้าย–ขวาเพื่อดูทุกคาบ ⇄</div>
+
+        <div class="table-scroll-wrap">
+          <table class="tt-table" aria-label="ตารางเรียน ม.1/1">
+            <thead>
+              <tr>
+                <th class="tt-col-day">วัน / คาบ</th>
+                <th><span class="tt-period-num">คาบ 1</span><span class="tt-period-time">08:30–09:20</span></th>
+                <th><span class="tt-period-num">คาบ 2</span><span class="tt-period-time">09:20–10:10</span></th>
+                <th class="tt-col-break tt-break-head"><span class="tt-period-num">พัก</span><span class="tt-period-time">10:10<br>10:30</span></th>
+                <th><span class="tt-period-num">คาบ 3</span><span class="tt-period-time">10:30–11:20</span></th>
+                <th><span class="tt-period-num">คาบ 4</span><span class="tt-period-time">11:20–12:10</span></th>
+                <th class="tt-col-lunch tt-break-head"><span class="tt-period-num">พักเที่ยง</span><span class="tt-period-time">12:10<br>13:00</span></th>
+                <th><span class="tt-period-num">คาบ 5</span><span class="tt-period-time">13:00–13:50</span></th>
+                <th><span class="tt-period-num">คาบ 6</span><span class="tt-period-time">13:50–14:40</span></th>
+                <th><span class="tt-period-num">คาบ 7</span><span class="tt-period-time">14:40–15:30</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th class="tt-day-cell mon">จันทร์</th>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div class="cell-teacher">ครูสมชาย ใจดี</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">ภาษาไทย</div><div class="cell-teacher">ครูรัตนาภรณ์ อักษรไทย</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-break-cell" rowspan="5">พั<br>ก</td>
+                <td class="tt-lesson-cell"><div class="cell-subject">วิทยาศาสตร์และเทคโนโลยี</div><div class="cell-teacher">ครูธนพล วิทยาการ</div><span class="cell-room special">ห้องวิทย์ 1</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">วิทยาศาสตร์และเทคโนโลยี</div><div class="cell-teacher">ครูธนพล วิทยาการ</div><span class="cell-room special">ห้องวิทย์ 1</span></td>
+                <td class="tt-break-cell" rowspan="5">พัก<br>กลาง<br>วัน</td>
+                <td class="tt-lesson-cell"><div class="cell-subject">ภาษาอังกฤษ</div><div class="cell-teacher">ครูเจษฎา อังกฤษดี</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">สังคมศึกษาฯ</div><div class="cell-teacher">ครูอรุณี สังคมศึกษา</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">แนะแนว</div><div class="cell-teacher">ครูสุนิสา รักษ์เรียน</div><span class="cell-room">ห้อง 101</span></td>
+              </tr>
+              <tr>
+                <th class="tt-day-cell tue">อังคาร</th>
+                <td class="tt-lesson-cell"><div class="cell-subject">ภาษาอังกฤษ</div><div class="cell-teacher">ครูเจษฎา อังกฤษดี</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div class="cell-teacher">ครูสมชาย ใจดี</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">ประวัติศาสตร์</div><div class="cell-teacher">ครูอรุณี สังคมศึกษา</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">ภาษาไทย</div><div class="cell-teacher">ครูรัตนาภรณ์ อักษรไทย</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">วิทยาการคำนวณ</div><div class="cell-teacher">ครูธนพล วิทยาการ</div><span class="cell-room special">ห้องคอม 2</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">วิทยาการคำนวณ</div><div class="cell-teacher">ครูธนพล วิทยาการ</div><span class="cell-room special">ห้องคอม 2</span></td>
+                <td class="tt-empty-cell">—</td>
+              </tr>
+              <tr>
+                <th class="tt-day-cell wed">พุธ</th>
+                <td class="tt-lesson-cell"><div class="cell-subject">ภาษาไทย</div><div class="cell-teacher">ครูรัตนาภรณ์ อักษรไทย</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">สังคมศึกษาฯ</div><div class="cell-teacher">ครูอรุณี สังคมศึกษา</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div class="cell-teacher">ครูสมชาย ใจดี</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">ภาษาอังกฤษ</div><div class="cell-teacher">ครูเจษฎา อังกฤษดี</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">ศิลปะและดนตรี</div><div class="cell-teacher">ครูพิมพ์ชนก ศิลป์งาม</div><span class="cell-room special">ห้องศิลปะ</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">ศิลปะและดนตรี</div><div class="cell-teacher">ครูพิมพ์ชนก ศิลป์งาม</div><span class="cell-room special">ห้องศิลปะ</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">กิจกรรมชุมนุม</div><div class="cell-teacher">ครูสุนิสา รักษ์เรียน</div><span class="cell-room">ห้อง 101</span></td>
+              </tr>
+              <tr>
+                <th class="tt-day-cell thu">พฤหัสบดี</th>
+                <td class="tt-lesson-cell"><div class="cell-subject">วิทยาศาสตร์และเทคโนโลยี</div><div class="cell-teacher">ครูธนพล วิทยาการ</div><span class="cell-room special">ห้องวิทย์ 1</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">ภาษาอังกฤษ</div><div class="cell-teacher">ครูเจษฎา อังกฤษดี</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">ภาษาไทย</div><div class="cell-teacher">ครูรัตนาภรณ์ อักษรไทย</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div class="cell-teacher">ครูสมชาย ใจดี</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">สุขศึกษาและพลศึกษา</div><div class="cell-teacher">ครูนัฐวุฒิ พลศึกษา</div><span class="cell-room special">โรงยิม</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">สุขศึกษาและพลศึกษา</div><div class="cell-teacher">ครูนัฐวุฒิ พลศึกษา</div><span class="cell-room special">โรงยิม</span></td>
+                <td class="tt-empty-cell">—</td>
+              </tr>
+              <tr>
+                <th class="tt-day-cell fri">ศุกร์</th>
+                <td class="tt-lesson-cell"><div class="cell-subject">สังคมศึกษาฯ</div><div class="cell-teacher">ครูอรุณี สังคมศึกษา</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div class="cell-teacher">ครูสมชาย ใจดี</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">ภาษาอังกฤษเพิ่มเติม</div><div class="cell-teacher">ครูเจษฎา อังกฤษดี</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">วิทยาศาสตร์และเทคโนโลยี</div><div class="cell-teacher">ครูธนพล วิทยาการ</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">ภาษาไทย</div><div class="cell-teacher">ครูรัตนาภรณ์ อักษรไทย</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">การงานอาชีพ</div><div class="cell-teacher">ครูสุนิสา รักษ์เรียน</div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-empty-cell">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 5B: Teacher View Preview -->
+      <div class="card">
+        <div class="tabs-bar" role="tablist">
+          <button class="tab-btn" role="tab" aria-selected="false" type="button">ดูรายห้องเรียน (12 ห้อง)</button>
+          <button class="tab-btn active" role="tab" aria-selected="true" type="button">ดูรายครูผู้สอน (25 คน)</button>
+        </div>
+
+        <div class="picker-bar">
+          <div class="picker-left">
+            <label for="teacher-select" style="font-weight:600;font-size:14.5px;">เลือกครูผู้สอน:</label>
+            <select id="teacher-select" class="picker-select">
+              <option selected>ครูสมชาย ใจดี</option>
+              <option>ครูธนพล วิทยาการ</option>
+              <option>ครูรัตนาภรณ์ อักษรไทย</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" type="button" disabled>‹ ก่อนหน้า</button>
+            <button class="btn btn-secondary btn-sm" type="button">ถัดไป ›</button>
+          </div>
+          <div class="picker-right">
+            <span class="meta-chip">สอน <strong>18 คาบ/สัปดาห์</strong> · <strong>4 ห้องเรียน</strong></span>
+            <button class="btn btn-outline-primary btn-sm" type="button">ดาวน์โหลด PDF ครูท่านนี้</button>
+          </div>
+        </div>
+
+        <div class="table-scroll-wrap">
+          <table class="tt-table" aria-label="ตารางสอน ครูสมชาย ใจดี">
+            <thead>
+              <tr>
+                <th class="tt-col-day">วัน / คาบ</th>
+                <th><span class="tt-period-num">คาบ 1</span><span class="tt-period-time">08:30–09:20</span></th>
+                <th><span class="tt-period-num">คาบ 2</span><span class="tt-period-time">09:20–10:10</span></th>
+                <th class="tt-col-break tt-break-head"><span class="tt-period-num">พัก</span><span class="tt-period-time">10:10<br>10:30</span></th>
+                <th><span class="tt-period-num">คาบ 3</span><span class="tt-period-time">10:30–11:20</span></th>
+                <th><span class="tt-period-num">คาบ 4</span><span class="tt-period-time">11:20–12:10</span></th>
+                <th class="tt-col-lunch tt-break-head"><span class="tt-period-num">พักเที่ยง</span><span class="tt-period-time">12:10<br>13:00</span></th>
+                <th><span class="tt-period-num">คาบ 5</span><span class="tt-period-time">13:00–13:50</span></th>
+                <th><span class="tt-period-num">คาบ 6</span><span class="tt-period-time">13:50–14:40</span></th>
+                <th><span class="tt-period-num">คาบ 7</span><span class="tt-period-time">14:40–15:30</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th class="tt-day-cell mon">จันทร์</th>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div><span class="cell-class-pill">ม.1/1</span></div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div><span class="cell-class-pill">ม.1/2</span></div><span class="cell-room">ห้อง 102</span></td>
+                <td class="tt-break-cell" rowspan="5">พั<br>ก</td>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์เพิ่มเติม</div><div><span class="cell-class-pill">ม.2/1</span></div><span class="cell-room">ห้อง 201</span></td>
+                <td class="tt-break-cell" rowspan="5">พัก<br>กลาง<br>วัน</td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์เพิ่มเติม</div><div><span class="cell-class-pill">ม.2/2</span></div><span class="cell-room">ห้อง 202</span></td>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-empty-cell">—</td>
+              </tr>
+              <tr>
+                <th class="tt-day-cell tue">อังคาร</th>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div><span class="cell-class-pill">ม.1/1</span></div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์เพิ่มเติม</div><div><span class="cell-class-pill">ม.2/1</span></div><span class="cell-room">ห้อง 201</span></td>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div><span class="cell-class-pill">ม.1/2</span></div><span class="cell-room">ห้อง 102</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์เพิ่มเติม</div><div><span class="cell-class-pill">ม.2/2</span></div><span class="cell-room">ห้อง 202</span></td>
+                <td class="tt-empty-cell">—</td>
+              </tr>
+              <tr>
+                <th class="tt-day-cell wed">พุธ</th>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์เพิ่มเติม</div><div><span class="cell-class-pill">ม.2/1</span></div><span class="cell-room">ห้อง 201</span></td>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div><span class="cell-class-pill">ม.1/1</span></div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div><span class="cell-class-pill">ม.1/2</span></div><span class="cell-room">ห้อง 102</span></td>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-empty-cell">—</td>
+              </tr>
+              <tr>
+                <th class="tt-day-cell thu">พฤหัสบดี</th>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์เพิ่มเติม</div><div><span class="cell-class-pill">ม.2/2</span></div><span class="cell-room">ห้อง 202</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div><span class="cell-class-pill">ม.1/2</span></div><span class="cell-room">ห้อง 102</span></td>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div><span class="cell-class-pill">ม.1/1</span></div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์เพิ่มเติม</div><div><span class="cell-class-pill">ม.2/1</span></div><span class="cell-room">ห้อง 201</span></td>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-empty-cell">—</td>
+              </tr>
+              <tr>
+                <th class="tt-day-cell fri">ศุกร์</th>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div><span class="cell-class-pill">ม.1/1</span></div><span class="cell-room">ห้อง 101</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์เพิ่มเติม</div><div><span class="cell-class-pill">ม.2/2</span></div><span class="cell-room">ห้อง 202</span></td>
+                <td class="tt-lesson-cell"><div class="cell-subject">คณิตศาสตร์พื้นฐาน</div><div><span class="cell-class-pill">ม.1/2</span></div><span class="cell-room">ห้อง 102</span></td>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-empty-cell">—</td>
+                <td class="tt-empty-cell">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 6: DOWNLOAD PDF ==================== -->
+  <section id="step-6" class="screen-section" style="padding-bottom: 48px;">
+    <div class="screen-label">หน้าจอที่ 6 · ดาวน์โหลดไฟล์ PDF</div>
+    <div class="container">
+      <div class="card">
+        <span class="step-tag">ขั้นตอนที่ 6</span>
+        <h2>ดาวน์โหลดตารางสอนเป็นไฟล์ PDF</h2>
+        <p class="lead">จัดหน้าอัตโนมัติขนาด A4 แนวนอน อ่านง่าย พิมพ์ได้คมชัดทั้งสีและขาวดำ (1 หน้าต่อ 1 ห้อง หรือ 1 ครู)</p>
+
+        <div class="export-grid">
+          <div class="export-card">
+            <div>
+              <h3 class="export-title">ตารางเรียนรายห้องทั้งหมด</h3>
+              <p class="export-meta">รวม 12 หน้า (1 หน้าต่อ 1 ห้องเรียน)</p>
+            </div>
+            <button class="btn btn-secondary" type="button">ดาวน์โหลด PDF รายห้อง</button>
+          </div>
+
+          <div class="export-card">
+            <div>
+              <h3 class="export-title">ตารางสอนรายครูทั้งหมด</h3>
+              <p class="export-meta">รวม 25 หน้า (1 หน้าต่อ 1 ครูผู้สอน)</p>
+            </div>
+            <button class="btn btn-secondary" type="button">ดาวน์โหลด PDF รายครู</button>
+          </div>
+
+          <div class="export-card featured">
+            <div>
+              <h3 class="export-title">รวมทั้งหมดในไฟล์เดียว</h3>
+              <p class="export-meta">รวม 37 หน้า (รายห้อง + รายครู ครบชุด)</p>
+            </div>
+            <button class="btn btn-primary" type="button">ดาวน์โหลด PDF ทั้งหมด</button>
+          </div>
+        </div>
+
+        <div class="single-export-box">
+          <div class="picker-left">
+            <strong style="font-size:14.5px;">พิมพ์เฉพาะ 1 หน้า:</strong>
+            <select class="picker-select" style="min-width:120px;">
+              <option selected>รายห้องเรียน</option>
+              <option>รายครูผู้สอน</option>
+            </select>
+            <select class="picker-select" style="min-width:160px;">
+              <option selected>ม.1/1</option>
+              <option>ม.1/2</option>
+              <option>ม.2/1</option>
+            </select>
+          </div>
+          <button class="btn btn-outline-primary btn-sm" type="button">ดาวน์โหลดเฉพาะหน้านี้ (1 หน้า)</button>
+        </div>
+
+        <div class="alert alert-info">
+          <span class="alert-icon">i</span>
+          <div class="alert-body">
+            <strong>คำแนะนำการพิมพ์</strong>
+            <p>เลือกขนาดกระดาษ A4 แนวนอน (Landscape) และตั้งค่า "พอดีหน้ากระดาษ (Fit to page)" ตารางออกแบบให้คมชัดแม้พิมพ์ด้วยเครื่องพิมพ์ขาวดำ</p>
+          </div>
+        </div>
+
+        <div class="card-footer-bar">
+          <a class="btn btn-secondary" href="#step-5">← กลับไปดูตัวอย่างตาราง</a>
+          <a class="btn btn-secondary" href="#step-1-2">อัปโหลดไฟล์ใหม่เพื่อจัดตารางชุดอื่น</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</body>
+</html>
