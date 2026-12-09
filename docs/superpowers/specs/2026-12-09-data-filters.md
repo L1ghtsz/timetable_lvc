@@ -46,6 +46,33 @@ Put this list in `web/src/dataRules.js` as `TABLE_FILTERS`. DataView renders one
 - **Mobile:** on a 375 px screen the selects wrap to their own lines at full width.
 - **Code:** remove `filterColumn`/`filterOptions`; filters come only from `TABLE_FILTERS`. No new npm packages.
 
+## Home page (dashboard) filters, Part 2c
+
+User, 2026-12-09, with a screenshot of the dashboard and its teacher-load chart: "ในหน้าแดชบอร์ด ต้องการเพิ่มตัวกรองข้อมูลเหมือนกัน ให้แยกเป็นแผนก และระดับชั้น".
+
+**Where:** one filter bar on the home page (DashboardView), above the summary numbers. It has two selects, **แผนก** and **ระดับชั้น**, plus "ล้างตัวกรอง".
+
+**Rule:** the filter picks student groups, and every number and chart on the page is recomputed from the timetable entries of those groups only.
+- **Picking groups:**
+  - Options come from the `student_groups` rows, which the home hub already fetches with getJobData.
+  - แผนก matches สาขาวิชา; ระดับชั้น matches ชั้นปี ปวช. and is shown as ปวช.1, ปวช.2 and so on.
+  - Join entries to groups by `group_id` = รหัสกลุ่มเรียน.
+- **What gets recomputed:**
+  - Summary numbers: group count, the teachers and rooms that appear in the filtered entries, course count, and total hours. Clashes stay a whole-timetable number, labelled as such.
+  - **Teacher-load chart:** shows only teachers who teach the chosen groups, and counts only those hours. The caption changes to "ชั่วโมงที่สอนกลุ่มเรียนที่เลือก" while a filter is on.
+  - **Room chart and group-day chart:** both use only the filtered entries.
+  - **Coverage and unused lists:** these stay whole-job and are not filtered. Show a short note when a filter is on.
+- **Empty result:** if the filter leaves no groups, show "ไม่มีกลุ่มเรียนตรงกับตัวกรอง" and the clear button instead of empty charts.
+- **URL:** keep the filters as `f_dept` and `f_level` in the query, like the data page. A bad value means no filter.
+- **Code:** use one helper, `filterEntries(entries, groupRows, {dept, level})`, in dataRules.js or a small new file. The page and the tests share it.
+
+**Tests:**
+- แผนก ช่างยนต์ keeps only entries of ช่างยนต์ groups.
+- แผนก + ระดับชั้น combine with AND.
+- Teacher-load totals equal the sum of the filtered entry lengths.
+- An empty filter result shows the empty message.
+- `?f_dept=bogus` shows everything.
+
 ## Tests (vitest)
 
 - **กลุ่มเรียน:** แผนก "ช่างยนต์" together with ระดับชั้น "ปวช.1" shows only those rows. Clearing returns all of them.
