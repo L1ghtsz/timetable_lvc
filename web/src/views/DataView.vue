@@ -157,6 +157,7 @@ async function load(targetId) {
   expiredNote.value = false;
   staleResult.value = false;
   hadResult.value = false;
+  saving.value = false;
   tables.value = {};
   validation.value = null;
   rowDialogOpen.value = false;
@@ -226,14 +227,17 @@ function openDelete(index) {
 }
 
 async function persistRows(table, nextRows) {
+  const seq = loadSeq;
   saving.value = true;
   try {
     const res = await saveJobTable(activeId.value, table, nextRows);
+    if (seq !== loadSeq) return false;
     tables.value = res.tables || { ...tables.value, [table]: nextRows };
     validation.value = res.validation || { ok: true, errors: [], warnings: [] };
     if (hadResult.value) staleResult.value = true;
     return true;
   } catch (err) {
+    if (seq !== loadSeq) return false;
     if (isLostJob(err)) {
       forgetLastJob();
       activeId.value = '';
@@ -244,18 +248,22 @@ async function persistRows(table, nextRows) {
     }
     throw err;
   } finally {
-    saving.value = false;
+    if (seq === loadSeq) saving.value = false;
   }
 }
 
 async function onSaveRow(normalizedRow) {
   rowDialogError.value = '';
+  const isAdd = editIndex.value < 0;
   const next = [...currentRows.value];
-  if (editIndex.value >= 0) next[editIndex.value] = normalizedRow;
+  if (!isAdd) next[editIndex.value] = normalizedRow;
   else next.push(normalizedRow);
   try {
     const ok = await persistRows(activeTab.value, next);
-    if (ok) rowDialogOpen.value = false;
+    if (ok) {
+      rowDialogOpen.value = false;
+      if (isAdd && !isFiltered.value) page.value = totalPages.value;
+    }
   } catch (err) {
     rowDialogError.value = err.status === 409 ? BUSY_SOLVE_MSG : err.message;
   }

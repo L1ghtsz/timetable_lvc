@@ -46,23 +46,38 @@ const sortedLoad = computed(() =>
 const departments = computed(() => [...new Set(sortedLoad.value.map((t) => t.department))]);
 const deptColor = (d) => DEPT_COLOR[d] ?? FALLBACK[departments.value.indexOf(d) % FALLBACK.length];
 
+const shortLabel = (text, max = 18) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const teacherLabels = computed(() => sortedLoad.value.map((t) => names(result.value.teachers, t.teacher_id)));
 const teacherChart = computed(() => ({
-  labels: sortedLoad.value.map((t) => names(result.value.teachers, t.teacher_id)),
+  labels: teacherLabels.value,
   datasets: departments.value.map((d) => ({
     label: d,
     data: sortedLoad.value.map((t) => (t.department === d ? t.hours : 0)),
     backgroundColor: deptColor(d),
+    borderRadius: 6,
+    maxBarThickness: 56,
   })),
 }));
-const teacherChartMinWidth = computed(() => Math.max(320, sortedLoad.value.length * 46));
+// Only scroll horizontally when there are many teachers; otherwise fit 100% of the card at 375px and 1280px.
+const teacherChartMinWidth = computed(() => (sortedLoad.value.length > 10 ? sortedLoad.value.length * 44 : 0));
 const teacherOptions = {
   responsive: true,
   maintainAspectRatio: false,
+  layout: { padding: { top: 4, right: 8, bottom: 8, left: 4 } },
   scales: {
     x: {
       stacked: true,
       grid: { display: false },
-      ticks: { autoSkip: false, maxRotation: 45, minRotation: 30, font: { size: 11 } },
+      ticks: {
+        autoSkip: false,
+        minRotation: 0,
+        maxRotation: 45,
+        padding: 6,
+        font: { size: 12 },
+        callback(_val, idx) {
+          return shortLabel(teacherLabels.value[idx] || '', 14);
+        },
+      },
     },
     y: {
       stacked: true,
@@ -72,9 +87,13 @@ const teacherOptions = {
     },
   },
   plugins: {
-    legend: { position: 'bottom' },
+    legend: {
+      position: 'bottom',
+      labels: { boxWidth: 12, padding: 14, font: { size: 12 } },
+    },
     tooltip: {
       callbacks: {
+        title: (items) => teacherLabels.value[items[0].dataIndex] || '',
         afterBody: (items) => {
           const t = sortedLoad.value[items[0].dataIndex];
           const days = result.value.days.map((d, i) => `${DAY_SHORT[d] ?? d} ${t.per_day[i]}`);
@@ -89,7 +108,6 @@ const teacherOptions = {
 const roomColor = (p) => (p >= 75 ? '#B45309' : p >= 40 ? '#1D4ED8' : '#64748B');
 const roomSorted = computed(() => [...(dash.value?.room_use || [])].sort((a, b) => b.percent - a.percent));
 const roomLabels = computed(() => roomSorted.value.map((r) => names(result.value.rooms, r.room_id)));
-const shortLabel = (text, max = 18) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const roomChart = computed(() => ({
   labels: roomLabels.value,
   datasets: [{ label: '% การใช้ห้อง', data: roomSorted.value.map((r) => r.percent), backgroundColor: roomSorted.value.map((r) => roomColor(r.percent)) }],
@@ -308,7 +326,11 @@ onUnmounted(() => poller?.stop());
             </span>
           </div>
           <div class="overflow-x-auto">
-            <div class="h-[340px]" :style="{ minWidth: `${teacherChartMinWidth}px` }"><Bar :data="teacherChart" :options="teacherOptions" /></div>
+            <div
+              data-testid="teacher-chart-wrap"
+              class="relative h-[360px] w-full"
+              :style="teacherChartMinWidth ? { minWidth: `${teacherChartMinWidth}px` } : undefined"
+            ><Bar :data="teacherChart" :options="teacherOptions" /></div>
           </div>
         </section>
 
@@ -341,7 +363,7 @@ onUnmounted(() => poller?.stop());
               </li>
             </ul>
 
-            <div :style="{ height: `${roomChartHeight}px` }"><Bar :data="roomChart" :options="roomOptions" /></div>
+            <div class="relative w-full" :style="{ height: `${roomChartHeight}px` }"><Bar :data="roomChart" :options="roomOptions" /></div>
           </section>
 
           <section class="min-w-0 overflow-x-auto rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5 lg:col-span-7">

@@ -6,7 +6,7 @@ import mock from '../mock/result.json';
 
 vi.mock('vue-chartjs', async () => {
   const { defineComponent, h } = await import('vue');
-  return { Bar: defineComponent({ props: ['data', 'options'], setup: () => () => h('div', { class: 'chart-stub' }) }) };
+  return { Bar: defineComponent({ name: 'BarStub', props: ['data', 'options'], setup: () => () => h('div', { class: 'chart-stub' }) }) };
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -87,5 +87,30 @@ describe('DashboardView', () => {
     expect(tt.text()).toContain('หมดเวลาจัดตาราง กรุณาลองใหม่');
     expect(tt.text()).not.toContain('Traceback');
     tt.unmount();
+  });
+
+  it('fits teacher bar chart inside its card without forced min-width or cramped rotated labels', async () => {
+    const sample = structuredClone(mock);
+    const firstTeacherId = Object.keys(sample.teachers)[0];
+    sample.teachers[firstTeacherId] = 'ครูชื่อยาวมากๆเกินสิบสี่ตัวอักษร';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(sample), { status: 200 })));
+    const w = mount(DashboardView, { props: { id: 'mock' } });
+    await flushPromises();
+
+    const wrap = w.get('[data-testid="teacher-chart-wrap"]');
+    expect(wrap.classes()).toContain('relative');
+    expect(wrap.classes()).toContain('w-full');
+    expect(wrap.attributes('style')).toBeUndefined();
+
+    const teacherBar = w.findAllComponents({ name: 'BarStub' })[0];
+    const opts = teacherBar.props('options');
+    expect(opts.responsive).toBe(true);
+    expect(opts.maintainAspectRatio).toBe(false);
+    expect(opts.scales.x.ticks.minRotation).toBe(0);
+    const longIdx = teacherBar.props('data').labels.indexOf('ครูชื่อยาวมากๆเกินสิบสี่ตัวอักษร');
+    expect(longIdx).toBeGreaterThanOrEqual(0);
+    expect(opts.scales.x.ticks.callback(null, longIdx).length).toBeLessThanOrEqual(14);
+    expect(opts.plugins.tooltip.callbacks.title([{ dataIndex: longIdx }])).toBe('ครูชื่อยาวมากๆเกินสิบสี่ตัวอักษร');
+    w.unmount();
   });
 });

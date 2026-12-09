@@ -354,4 +354,88 @@ describe('DataView', () => {
     expect(w.text()).toContain('เกิดข้อผิดพลาดจากเซิร์ฟเวอร์');
     w.unmount();
   });
+
+  it('jumps to the last page after adding a row on a >20-row table when unfiltered', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const bigData = structuredClone(mockData);
+    bigData.tables.rooms = Array.from({ length: 20 }, (_, i) => ({
+      'รหัสห้อง': `R${100 + i}`,
+      'ชื่อห้องหรือพื้นที่': `ห้องตัวอย่าง ${i + 1}`,
+      'ประเภทห้อง': 'ห้องเรียนทฤษฎี',
+      'ความจุ (คน)': '40',
+    }));
+    vi.stubGlobal('fetch', makeDataFetch(bigData));
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    await w.get('[data-testid="tab-rooms"]').trigger('click');
+    await w.get('[data-testid="add-row-btn"]').trigger('click');
+    await flushPromises();
+
+    const dlg = w.get('[data-testid="row-dialog"]');
+    const inputs = dlg.findAll('input');
+    await inputs[0].setValue('R999');
+    await inputs[1].setValue('ห้องใหม่หน้าสอง');
+    await inputs[2].setValue('35');
+    await dlg.get('select').setValue('ห้องเรียนทฤษฎี');
+    await dlg.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('หน้า 2 จาก 2');
+    expect(w.find('[data-testid="data-row-22"]').text()).toContain('R999');
+    w.unmount();
+  });
+
+  it('drops a stale PUT response when switching jobs while a save is still pending', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    let resolvePut;
+    const jobAData = structuredClone(mockData);
+    const jobBData = structuredClone(mockData);
+    jobBData.tables.settings = [{ key: 'college_name', value: 'วิทยาลัย B' }];
+
+    vi.stubGlobal('fetch', vi.fn((url, init = {}) => {
+      if (url === '/api/data/schema') return Promise.resolve(new Response(JSON.stringify(mockData.schema), { status: 200 }));
+      if (url === '/api/data/job-a' && !init.method) {
+        return Promise.resolve(new Response(JSON.stringify({ tables: jobAData.tables, validation: jobAData.validation, has_result: false }), { status: 200 }));
+      }
+      if (url === '/api/data/job-b' && !init.method) {
+        return Promise.resolve(new Response(JSON.stringify({ tables: jobBData.tables, validation: jobBData.validation, has_result: false }), { status: 200 }));
+      }
+      if (url === '/api/data/job-a/settings' && init.method === 'PUT') {
+        return new Promise((resolve) => {
+          resolvePut = () => resolve(new Response(JSON.stringify({
+            tables: { ...jobAData.tables, settings: [{ key: 'college_name', value: 'วิทยาลัย A (แก้ไขเก่า)' }] },
+            validation: jobAData.validation,
+          }), { status: 200 }));
+        });
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    }));
+
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-a/data');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-a' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    await w.get('[data-testid="tab-settings"]').trigger('click');
+    await w.get('[data-testid="edit-row-2"]').trigger('click');
+    await flushPromises();
+    await w.get('[data-testid="row-dialog"] form').trigger('submit');
+
+    // Switch to job-b before job-a's PUT finishes
+    await w.setProps({ id: 'job-b' });
+    await flushPromises();
+    expect(w.text()).toContain('วิทยาลัย B');
+
+    // Now resolve the stale job-a PUT — job-b's table must stay intact
+    resolvePut();
+    await flushPromises();
+    expect(w.text()).toContain('วิทยาลัย B');
+    expect(w.text()).not.toContain('วิทยาลัย A (แก้ไขเก่า)');
+    w.unmount();
+  });
 });
