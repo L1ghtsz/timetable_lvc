@@ -20,6 +20,12 @@ def _run(*args):
                           capture_output=True, text=True, encoding="utf-8", timeout=30)
 
 
+def _reference_tables():
+    tables, _ = load_upload("data/vocational_dataset_csv.zip")
+    return {table: [{key: value for key, value in row.items() if key != "_row"}
+                    for row in rows] for table, rows in tables.items()}
+
+
 def test_validate_upload_writes_nine_thai_tables_without_row_metadata(tmp_path):
     job = tmp_path / "upload-job"
     result = _run("validate", "--upload", "data/vocational_dataset_csv.zip", "--job", job)
@@ -148,6 +154,42 @@ def test_upload_issue_row_preserves_blank_excel_rows(tmp_path):
     validation = json.loads((job / "validation.json").read_text(encoding="utf-8"))
     issue = next(issue for issue in validation["errors"] if issue["table"] == "courses")
     assert issue["row"] == 3 and "กรุณากรอก คีย์รายวิชา" in issue["message"]
+
+
+def test_unknown_enum_values_warn_but_still_build_dataset(tmp_path):
+    tables = _reference_tables()
+    tables["courses"][0]["หมวดวิชา"] = "หมวดเฉพาะของวิทยาลัย"
+    tables["rooms"][0]["ประเภทห้อง"] = "ห้องทดลองเฉพาะ"
+    source, job = tmp_path / "tables.json", tmp_path / "job"
+    source.write_text(json.dumps(tables, ensure_ascii=False), encoding="utf-8")
+
+    result = _run("validate", "--tables", source, "--out", job)
+
+    assert result.returncode == 0
+    validation = json.loads((job / "validation.json").read_text(encoding="utf-8"))
+    warnings = validation["warnings"]
+    assert validation["errors"] == []
+    assert any(issue["table"] == "rooms" and "ใช้ได้ แต่ไม่อยู่ในรายการแนะนำ" in issue["message"]
+               for issue in warnings)
+    assert any(issue["table"] == "courses" and "ใช้ได้ แต่ไม่อยู่ในรายการแนะนำ" in issue["message"]
+               for issue in warnings)
+    assert (job / "dataset.json").is_file()
+
+
+def test_unknown_activity_room_is_an_error_on_group_row(tmp_path):
+    tables = _reference_tables()
+    tables["student_groups"][0]["รหัสพื้นที่กิจกรรม"] = "NOPE"
+    source, job = tmp_path / "tables.json", tmp_path / "job"
+    source.write_text(json.dumps(tables, ensure_ascii=False), encoding="utf-8")
+
+    result = _run("validate", "--tables", source, "--out", job)
+
+    assert result.returncode == 0
+    errors = json.loads((job / "validation.json").read_text(encoding="utf-8"))["errors"]
+    activity_room_errors = [issue for issue in errors if "ห้องพื้นที่กิจกรรม" in issue["message"]]
+    assert len(activity_room_errors) == 1
+    assert activity_room_errors[0]["table"] == "student_groups"
+    assert activity_room_errors[0]["row"] == 2 and "NOPE" in activity_room_errors[0]["message"]
 
 
 def test_validation_issues_always_have_numeric_excel_rows(tmp_path):

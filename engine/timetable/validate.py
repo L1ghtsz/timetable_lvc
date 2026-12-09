@@ -65,9 +65,9 @@ def table_schema() -> dict:
     from engine.timetable.template import SHEETS
 
     rules = {
-        "courses": ["รหัสวิชาต้องไม่ซ้ำ", "หมวดวิชาต้องเลือกจากรายการที่รองรับ"],
+        "courses": ["รหัสวิชาต้องไม่ซ้ำ", "รายการหมวดวิชาเป็นคำแนะนำ ค่าที่กำหนดเองใช้ได้"],
         "course_rooms": ["ห้องที่เลือกต้องมีอยู่ในตารางห้อง"],
-        "rooms": ["ความจุต้องเป็นจำนวนเต็มตั้งแต่ 0 คนขึ้นไป", "ประเภทห้องต้องเลือกจากรายการที่รองรับ"],
+        "rooms": ["ความจุต้องเป็นจำนวนเต็มตั้งแต่ 0 คนขึ้นไป", "รายการประเภทห้องเป็นคำแนะนำ ค่าอื่นใช้ได้"],
         "student_groups": [f"ชั่วโมงรวมต่อสัปดาห์ไม่เกิน {MAX_ACTIVITY_GROUP_HOURS} เมื่อมีกิจกรรม หรือ {MAX_GROUP_HOURS} เมื่อไม่มีกิจกรรม"],
         "study_plans": [f"แต่ละวิชามีชั่วโมงรวมไม่เกิน {MAX_BLOCK_HOURS}",
                         f"วิชากิจกรรม ({ACTIVITY_CATEGORY}) ต้องมี {ACTIVITY_HOURS} ชั่วโมงต่อสัปดาห์",
@@ -163,7 +163,8 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
     for key, row in course_rows.items():
         category = _value(row, "หมวดวิชา")
         if category and category not in ENUM_OPTIONS[("courses", "หมวดวิชา")]:
-            issues.append(Issue("error", "courses", row.get("_row", 1), "หมวดวิชาไม่อยู่ในรายการที่รองรับ"))
+            issues.append(Issue("warning", "courses", row.get("_row", 1),
+                                "หมวดวิชาไม่อยู่ในรายการที่รองรับ (ใช้ได้ แต่ไม่อยู่ในรายการแนะนำ)"))
         courses[key] = Course(key, _value(row, "รายวิชา"), category,
                               _integer(row, "ทฤษฎี (ชม./สัปดาห์)", "courses", issues),
                               _integer(row, "ปฏิบัติ (ชม./สัปดาห์)", "courses", issues))
@@ -171,7 +172,8 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
     for key, row in room_rows.items():
         room_type = _value(row, "ประเภทห้อง")
         if room_type and room_type not in ENUM_OPTIONS[("rooms", "ประเภทห้อง")]:
-            issues.append(Issue("error", "rooms", row.get("_row", 1), "ประเภทห้องไม่อยู่ในรายการที่รองรับ"))
+            issues.append(Issue("warning", "rooms", row.get("_row", 1),
+                                "ประเภทห้องไม่อยู่ในรายการที่รองรับ (ใช้ได้ แต่ไม่อยู่ในรายการแนะนำ)"))
         rooms[key] = Room(key, _value(row, "ชื่อห้องหรือพื้นที่"), _value(row, "ประเภทห้อง"),
                           _integer(row, "ความจุ (คน)", "rooms", issues))
     group_rows = records("student_groups", "รหัสกลุ่มเรียน")
@@ -212,6 +214,9 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
     for group_id, group in groups.items():
         if group.plan not in plans:
             issues.append(Issue("error", "student_groups", group_rows[group_id].get("_row", 1), f"ไม่พบแผนการเรียน {group.plan}"))
+        if group.activity_room and group.activity_room not in rooms:
+            issues.append(Issue("error", "student_groups", group_rows[group_id].get("_row", 1),
+                                f"ไม่พบห้องพื้นที่กิจกรรม {group.activity_room}"))
 
     for row in study_rows:
         plan = _value(row, "แผ่นงานแผนการเรียน")
