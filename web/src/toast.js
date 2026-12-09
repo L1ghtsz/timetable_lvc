@@ -52,10 +52,20 @@ function show(type, message, detail = '') {
   const id = ++seq;
   const item = { id, type, message: String(message || ''), detail: String(detail || '') };
   const next = [item, ...toasts.value];
-  if (next.length > MAX_TOASTS) {
-    for (const dropped of next.slice(MAX_TOASTS)) clearTimer(dropped.id);
+  while (next.length > MAX_TOASTS) {
+    // Drop the oldest non-error toast first so errors stay visible until dismissed.
+    let dropIdx = -1;
+    for (let i = next.length - 1; i >= 0; i -= 1) {
+      if (next[i].type !== 'error') {
+        dropIdx = i;
+        break;
+      }
+    }
+    if (dropIdx === -1) dropIdx = next.length - 1;
+    const [dropped] = next.splice(dropIdx, 1);
+    clearTimer(dropped.id);
   }
-  toasts.value = next.slice(0, MAX_TOASTS);
+  toasts.value = next;
   if (type === 'success' || type === 'info') startTimer(id, AUTO_CLOSE_MS);
   return id;
 }

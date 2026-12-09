@@ -1,11 +1,13 @@
 <script setup>
-import { computed } from 'vue';
+import { ref, computed, watch, onUnmounted } from 'vue';
 import { CircleCheck } from 'lucide-vue-next';
 
 const props = defineProps({
   status: { type: String, default: '' },
   stage: { type: String, default: '' },
   stages: { type: Array, default: () => [] },
+  elapsedSec: { type: Number, default: null },
+  timeLimit: { type: Number, default: null },
 });
 
 const STEPS = [
@@ -22,6 +24,72 @@ const HEADING = {
   error: 'เกิดข้อผิดพลาด',
 };
 const STATE_TEXT = { done: 'เสร็จ', active: 'กำลังทำ', waiting: 'รอ' };
+
+const liveElapsed = ref(0);
+let baseElapsed = 0;
+let baseAt = 0;
+let ticker = null;
+
+function stopTicker() {
+  if (ticker) {
+    clearInterval(ticker);
+    ticker = null;
+  }
+}
+
+function syncTicker() {
+  stopTicker();
+  if (props.status !== 'running') return;
+  baseElapsed = typeof props.elapsedSec === 'number' && Number.isFinite(props.elapsedSec) && props.elapsedSec >= 0
+    ? props.elapsedSec
+    : 0;
+  baseAt = Date.now();
+  liveElapsed.value = baseElapsed;
+  ticker = setInterval(() => {
+    liveElapsed.value = baseElapsed + (Date.now() - baseAt) / 1000;
+  }, 250);
+}
+
+watch(() => [props.status, props.elapsedSec], syncTicker, { immediate: true });
+onUnmounted(stopTicker);
+
+const isQueued = computed(() => props.status === 'queued');
+const isRunning = computed(() => props.status === 'running');
+const isDone = computed(() => props.status === 'optimal' || props.status === 'feasible');
+const showProgressBar = computed(() => isQueued.value || isRunning.value || isDone.value);
+
+const validTimeLimit = computed(() => (
+  typeof props.timeLimit === 'number' && Number.isFinite(props.timeLimit) && props.timeLimit > 0
+    ? props.timeLimit
+    : 0
+));
+
+const percent = computed(() => {
+  if (isDone.value) return 100;
+  if (isQueued.value) return null;
+  if (isRunning.value && validTimeLimit.value > 0) {
+    return Math.min(95, Math.max(0, Math.round((liveElapsed.value / validTimeLimit.value) * 100)));
+  }
+  return null;
+});
+
+function formatDuration(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  if (s < 60) return `${s} วินาที`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return rem ? `${m} นาที ${rem} วินาที` : `${m} นาที`;
+}
+
+const timeSummary = computed(() => {
+  if (isQueued.value) return 'กำลังรอคิวจัดตาราง…';
+  if (isDone.value) return 'จัดตารางเสร็จแล้ว';
+  if (!isRunning.value) return '';
+  if (validTimeLimit.value > 0) {
+    return `ผ่านไปแล้ว ${formatDuration(liveElapsed.value)} / สูงสุดประมาณ ${formatDuration(validTimeLimit.value)}`;
+  }
+  return `ผ่านไปแล้ว ${formatDuration(liveElapsed.value)}`;
+});
 
 const rows = computed(() => {
   const doneKeys = new Set(props.stages.map((s) => s.stage));
@@ -67,6 +135,37 @@ const badgeClass = computed(() => {
       </span>
     </div>
 
+    <div v-if="showProgressBar" data-testid="solve-progress" class="mb-4 space-y-1.5">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+        <span data-testid="solve-progress-time" class="font-medium text-text-secondary">{{ timeSummary }}</span>
+        <span data-testid="solve-progress-pct" class="font-bold tabular-nums text-text-primary">
+          {{ isQueued ? 'รอคิว' : percent !== null ? `${percent}%` : 'กำลังประมวลผล' }}
+        </span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="ความคืบหน้าการจัดตาราง"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        :aria-valuenow="percent !== null ? percent : undefined"
+        :aria-valuetext="isQueued ? 'รอคิว' : percent !== null ? `${percent}%` : 'กำลังจัดตาราง'"
+        class="progress-track h-2.5 w-full overflow-hidden rounded-pill bg-bg-subtle"
+      >
+        <div
+          v-if="percent !== null"
+          data-testid="solve-progress-fill"
+          class="progress-fill h-full rounded-pill"
+          :class="isDone ? 'bg-success' : 'bg-ink'"
+          :style="{ width: `${percent}%` }"
+        />
+        <div
+          v-else
+          data-testid="solve-progress-indeterminate"
+          class="progress-indeterminate h-full w-1/3 rounded-pill bg-ink/70"
+        />
+      </div>
+    </div>
+
     <ol class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
       <li
         v-for="r in rows"
@@ -99,3 +198,30 @@ const badgeClass = computed(() => {
     </ol>
   </section>
 </template>
+
+<style scoped>
+.progress-fill {
+  transition: width 250ms linear;
+}
+.progress-indeterminate {
+  animation: progress-slide 1.4s ease-in-out infinite;
+}
+@keyframes progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill {
+    transition: none;
+  }
+  .progress-indeterminate {
+    animation: none;
+    width: 100%;
+    opacity: 0.45;
+  }
+}
+</style>

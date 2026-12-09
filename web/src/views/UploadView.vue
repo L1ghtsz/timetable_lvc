@@ -33,7 +33,7 @@ const summary = ref(null);
 const busy = ref(false);
 const downloadingTemplate = ref(false);
 const solving = ref(false);
-const progress = ref({ status: '', stage: '', stages: [] });
+const progress = ref({ status: '', stage: '', stages: [], elapsed_sec: null, time_limit: null });
 const finished = ref(null);
 const error = ref('');
 let poller = null;
@@ -54,7 +54,7 @@ function applyUpload(res) {
   validation.value = res.validation;
   summary.value = res.summary;
   finished.value = null;
-  progress.value = { status: '', stage: '', stages: [] };
+  progress.value = { status: '', stage: '', stages: [], elapsed_sec: null, time_limit: null };
   error.value = '';
   setLastJob(res.job_id);
   jobMeta.jobId = res.job_id;
@@ -69,12 +69,18 @@ function applyProgress(r) {
   if (r.status === 'not_started') {
     solving.value = false;
     finished.value = null;
-    progress.value = { status: '', stage: '', stages: [] };
+    progress.value = { status: '', stage: '', stages: [], elapsed_sec: null, time_limit: null };
     if (r.validation) validation.value = r.validation;
     if (r.summary) summary.value = r.summary;
     return;
   }
-  progress.value = { status: r.status, stage: r.stage, stages: r.stages || [] };
+  progress.value = {
+    status: r.status,
+    stage: r.stage,
+    stages: r.stages || [],
+    elapsed_sec: r.elapsed_sec ?? null,
+    time_limit: r.time_limit ?? null,
+  };
   solving.value = !TERMINAL.includes(r.status);
   if (!solving.value) finished.value = r;
 }
@@ -106,7 +112,7 @@ function follow(id, navigateOnFinish) {
         forgetLastJob();
         clearJobMeta();
         jobId.value = '';
-        progress.value = { status: '', stage: '', stages: [] };
+        progress.value = { status: '', stage: '', stages: [], elapsed_sec: null, time_limit: null };
         error.value = LOST_MESSAGE;
       } else {
         error.value = err.message;
@@ -145,7 +151,7 @@ async function solve() {
     // 409 = already running (e.g. after refresh); keep following it.
     if (err.status !== 409) {
       solving.value = false;
-      progress.value = { status: '', stage: '', stages: [] };
+      progress.value = { status: '', stage: '', stages: [], elapsed_sec: null, time_limit: null };
       toast.error(`จัดตารางไม่สำเร็จ: ${err.message}`);
       return (error.value = err.message);
     }
@@ -307,7 +313,14 @@ onUnmounted(() => poller?.stop());
         <CalendarCog v-else class="size-[18px]" :stroke-width="2" aria-hidden="true" />
         <span>{{ solving ? 'กำลังจัดตาราง…' : 'จัดตาราง' }}</span>
       </button>
-      <StageProgress v-if="solving || progress.status" :status="progress.status" :stage="progress.stage" :stages="progress.stages" />
+      <StageProgress
+        v-if="solving || progress.status"
+        :status="progress.status"
+        :stage="progress.stage"
+        :stages="progress.stages"
+        :elapsed-sec="progress.elapsed_sec"
+        :time-limit="progress.time_limit"
+      />
       <div v-if="finished && !solving && finished.status !== 'optimal' && finished.status !== 'feasible'" class="space-y-2">
         <p class="text-sm font-bold text-error">
           {{ finished.status === 'infeasible' ? 'จัดตารางไม่ได้ ตามสาเหตุด้านล่าง' : 'เกิดข้อผิดพลาดระหว่างจัดตาราง' }}

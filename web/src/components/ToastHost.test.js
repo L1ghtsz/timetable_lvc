@@ -55,4 +55,24 @@ describe('ToastHost & useToast', () => {
 
     w.unmount();
   });
+
+  it('drops the oldest non-error toast first when exceeding max count so errors stay visible', async () => {
+    const toast = useToast();
+    const w = mount(ToastHost);
+
+    toast.error('ข้อผิดพลาดสำคัญ');
+    toast.success('บันทึกแล้ว 1');
+    toast.info('เริ่มจัดตารางแล้ว');
+    toast.success('บันทึกแล้ว 2');
+    await w.vm.$nextTick();
+
+    const texts = w.findAll('[data-testid^="toast-"]:not([data-testid="toast-host"]):not([data-testid="toast-close"])')
+      .map((el) => el.text());
+    expect(texts).toHaveLength(3);
+    expect(texts.some((t) => t.includes('ข้อผิดพลาดสำคัญ'))).toBe(true);
+    expect(texts.some((t) => t.includes('บันทึกแล้ว 1'))).toBe(false);
+    expect(texts.some((t) => t.includes('บันทึกแล้ว 2'))).toBe(true);
+
+    w.unmount();
+  });
 });

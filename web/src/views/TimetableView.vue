@@ -97,6 +97,7 @@ function handle(err) {
 }
 
 async function pdf(all) {
+  if (!all && !selected.value) return;
   error.value = '';
   try {
     if (all) await downloadFile(exportAllPdfUrl(props.id, activeFilters.value), 'timetable-all.pdf');
@@ -201,7 +202,14 @@ onUnmounted(() => poller?.stop());
         <p class="font-bold text-text-primary">ยังไม่มีตารางสอน เริ่มจัดตารางจากข้อมูลที่นำเข้าไว้ได้เลย</p>
         <a :href="pageHref('/upload')" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-ink underline">ไปหน้านำเข้าไฟล์</a>
       </div>
-      <StageProgress v-else-if="!TERMINAL.includes(result.status)" :status="result.status" :stage="result.stage" :stages="result.stages || []" />
+      <StageProgress
+        v-else-if="!TERMINAL.includes(result.status)"
+        :status="result.status"
+        :stage="result.stage"
+        :stages="result.stages || []"
+        :elapsed-sec="result.elapsed_sec"
+        :time-limit="result.time_limit"
+      />
       <div v-else class="space-y-2">
         <p class="font-bold text-error">{{ result.status === 'infeasible' ? 'จัดตารางไม่ได้ ตามสาเหตุด้านล่าง' : 'เกิดข้อผิดพลาดระหว่างจัดตาราง' }}</p>
         <IssueList :issues="result.issues || []" />
@@ -232,6 +240,7 @@ onUnmounted(() => poller?.stop());
               type="button"
               data-testid="single-pdf-btn"
               class="btn-download-outline"
+              :disabled="!selected"
               @click="pdf(false)"
             ><FileDown class="size-[18px]" :stroke-width="2" aria-hidden="true" /><span>{{ currentViewMeta.pdfLabel }}</span></button>
           </div>

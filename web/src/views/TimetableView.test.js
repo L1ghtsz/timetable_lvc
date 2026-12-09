@@ -206,8 +206,9 @@ describe('TimetableView filters', () => {
     expect(calledUrl.searchParams.get('f_level')).toBe('1');
     wrapper.unmount();
 
-    // Empty filter match disables download button
+    // Empty filter match disables download-all confirm and single-item PDF button
     const empty = await mountTimetable('?f_dept=ช่างยนต์&f_level=3', { ...mockData.tables, student_groups: groups });
+    expect(empty.wrapper.get('[data-testid="single-pdf-btn"]').attributes('disabled')).toBeDefined();
     await empty.wrapper.get('[data-testid="next-step-btn"]').trigger('click');
     await flushPromises();
     expect(empty.wrapper.get('[data-testid="download-all-empty"]').text()).toContain('ไม่มีรายการตรงกับตัวกรอง');
