@@ -71,7 +71,7 @@ Results go to `qa/results.md`, bugs to `qa/bugs.md`. Bug reports use teacher ids
 | E08 | Read server and engine logs after uploads and errors | No teacher names, no file contents |
 | E09 | Zip with `../` entry names; zip that unpacks very large | Rejected, nothing written outside the job folder |
 | E10 | Name containing `<img src=x onerror=alert(1)>` | Plain text in UI and PDF |
-| E11 | `PORT`, `JOBS_DIR`, `SOLVER_TIME_LIMIT_SEC` overrides | Followed; request cannot exceed the server time limit |
+| E11 | `PORT`, `JOBS_DIR`, `SOLVER_TIME_LIMIT_SEC` overrides | Followed; `time_limit_sec` in the request is clamped to 10–300 s; without it the server uses `SOLVER_TIME_LIMIT_SEC` (default 60) |
 
 ## F. PDF
 | ID | Steps | Expected |

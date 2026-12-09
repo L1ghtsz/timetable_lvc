@@ -13,9 +13,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
-
-QA = Path(__file__).parent
+QA =Path(__file__).parent
 SHOTS = QA / "screenshots"
 BAD = ["10_", "11_", "12_", "13_", "14_", "15_", "16_", "17_", "18_", "19_", "20_"]
 SOLVE = ["01_", "02_", "03_", "04_", "16_", "15_"]
@@ -204,6 +202,8 @@ if __name__ == "__main__":
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     SHOTS.mkdir(exist_ok=True)
+    from playwright.sync_api import sync_playwright  # imported here so pytest can collect qa/ without Playwright
+
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge")
         seen = {"upload": run_upload, "solve": run_solve, "pages": run_pages}[a.phase](browser, a.base, out)
