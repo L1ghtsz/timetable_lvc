@@ -12,6 +12,8 @@ def hard_violations(ds: Dataset, entries: list[Entry], complete: bool = True) ->
     seen_blocks = set()
     totals = defaultdict(int)
     section_days = defaultdict(set)
+    section_teachers = defaultdict(set)
+    section_lengths = defaultdict(list)
     occupied = defaultdict(dict)
     collisions = set()
     activity_groups = {section.group_id for section in sections.values() if section.is_activity}
@@ -57,6 +59,8 @@ def hard_violations(ds: Dataset, entries: list[Entry], complete: bool = True) ->
         if entry.day in section_days[section.id]:
             violations.append(f"ก้อนคาบของวิชาเดียวกัน {section.id} ต้องอยู่คนละวัน")
         section_days[section.id].add(entry.day)
+        section_teachers[section.id].add(entry.teacher_id)
+        section_lengths[section.id].append(entry.length)
         totals[section.id] += entry.length
 
         for period in range(entry.start_period, end_period):
@@ -72,6 +76,10 @@ def hard_violations(ds: Dataset, entries: list[Entry], complete: bool = True) ->
     for section in sections.values():
         if complete and totals[section.id] != section.hours:
             violations.append(f"รายการสอน {section.id} มี {totals[section.id]} จาก {section.hours} ชั่วโมง")
+        if complete and section.hours <= 8 and sorted(section_lengths[section.id]) != sorted(split_hours(section.hours)):
+            violations.append(f"รายการสอน {section.id} แบ่งก้อนคาบไม่ตรงตามชั่วโมงที่กำหนด")
+        if len(section_teachers[section.id]) > 1:
+            violations.append(f"รายการสอน {section.id} ต้องใช้ครูคนเดียวกันทุกก้อนคาบ")
     if activity_groups:
         for entry in entries:
             if entry.group_id in activity_groups and entry.day == ACTIVITY_DAY:
