@@ -75,11 +75,24 @@ describe('dataRules', () => {
     expect(selfEdit.ok).toBe(true);
   });
 
-  it('finds referencing rows in other tables via schema refs', () => {
-    const refs = findReferences('teachers', mockData.tables.teachers[0], mockData.schema, mockData.tables);
+  it('finds referencing rows in other tables via schema refs and allows deleting non-unique copies until the last one', () => {
+    const refs = findReferences('teachers', mockData.tables.teachers[0], mockData.schema, mockData.tables, 0);
     expect(refs).toHaveLength(1);
     expect(refs[0].table).toBe('teacher_courses');
     expect(refs[0].rows).toEqual([3]);
+
+    // When a referenced column can repeat (e.g. study_plans.แผ่นงานแผนการเรียน), deleting one of multiple rows is allowed
+    const multiSchema = structuredClone(mockData.schema);
+    multiSchema.student_groups.refs.push({ column: 'แผ่นงานแผนการเรียน', table: 'study_plans', to: 'แผ่นงานแผนการเรียน' });
+    expect(findReferences('study_plans', mockData.tables.study_plans[0], multiSchema, mockData.tables, 0)).toEqual([]);
+
+    // Removing the last remaining row with that plan name is blocked
+    const singleTables = structuredClone(mockData.tables);
+    singleTables.study_plans = [mockData.tables.study_plans[0]];
+    const blocked = findReferences('study_plans', singleTables.study_plans[0], multiSchema, singleTables, 0);
+    expect(blocked).toHaveLength(1);
+    expect(blocked[0].table).toBe('student_groups');
+    expect(blocked[0].rows).toEqual([2]);
   });
 });
 
@@ -239,6 +252,106 @@ describe('DataView', () => {
 
     expect(w.find('[data-testid="delete-dialog"]').exists()).toBe(false);
     expect(w.get('[data-testid="stale-result-banner"]').text()).toContain('ข้อมูลเปลี่ยนแล้ว กรุณาจัดตารางใหม่');
+    w.unmount();
+  });
+
+  it('keeps exactly one active tab matching the displayed table with high-contrast classes and aria-selected', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('fetch', makeDataFetch());
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    const checkActive = (expectedKey, expectedHeading) => {
+      const tabs = w.findAll('[role="tab"]');
+      const selected = tabs.filter((t) => t.attributes('aria-selected') === 'true');
+      expect(selected).toHaveLength(1);
+      expect(selected[0].attributes('data-testid')).toBe(`tab-${expectedKey}`);
+      expect(selected[0].classes()).toContain('bg-primary');
+      expect(selected[0].classes()).toContain('text-white');
+      for (const other of tabs.filter((t) => t.attributes('data-testid') !== `tab-${expectedKey}`)) {
+        expect(other.classes()).not.toContain('bg-primary');
+        expect(other.classes()).not.toContain('text-white');
+      }
+      if (expectedHeading) expect(w.text()).toContain(expectedHeading);
+    };
+
+    checkActive('student_groups', 'เงื่อนไขของตารางกลุ่มเรียน');
+    await w.get('[data-testid="tab-rooms"]').trigger('click');
+    await flushPromises();
+    checkActive('rooms', 'เงื่อนไขของตารางห้อง');
+    await w.get('[data-testid="tab-teachers"]').trigger('click');
+    await flushPromises();
+    checkActive('teachers', 'เงื่อนไขของตารางครู');
+    await w.get('[data-testid="tab-rules"]').trigger('click');
+    await flushPromises();
+    checkActive('rules', 'กฎบังคับ 6 ข้อ');
+    w.unmount();
+  });
+
+  it('filters by category dropdown and paginates 20 rows per page preserving Excel row numbers', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const bigData = structuredClone(mockData);
+    bigData.tables.rooms = Array.from({ length: 25 }, (_, i) => ({
+      'รหัสห้อง': `R${100 + i}`,
+      'ชื่อห้องหรือพื้นที่': `ห้องตัวอย่าง ${i + 1}`,
+      'ประเภทห้อง': i % 2 === 0 ? 'ห้องเรียนทฤษฎี' : 'โรงฝึกงาน',
+      'ความจุ (คน)': '40',
+    }));
+    vi.stubGlobal('fetch', makeDataFetch(bigData));
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    await w.get('[data-testid="tab-rooms"]').trigger('click');
+    await flushPromises();
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('แสดง 1–20 จาก 25 รายการ');
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('หน้า 1 จาก 2');
+    expect(w.find('[data-testid="data-row-2"]').exists()).toBe(true);
+    expect(w.find('[data-testid="data-row-22"]').exists()).toBe(false);
+
+    // Next page shows rows 21-25 (Excel rows 22-26)
+    await w.get('[data-testid="page-next"]').trigger('click');
+    await flushPromises();
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('แสดง 21–25 จาก 25 รายการ');
+    expect(w.find('[data-testid="data-row-22"]').exists()).toBe(true);
+
+    // Filter by category resets to page 1
+    await w.get('[data-testid="table-filter"]').setValue('โรงฝึกงาน');
+    await flushPromises();
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('แสดง 1–12 จาก 12 รายการ (ทั้งหมด 25)');
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('หน้า 1 จาก 1');
+    w.unmount();
+  });
+
+  it('clears previous job tables, hides green status, and disables solve when switching to a job that returns 500', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const okFetch = makeDataFetch();
+    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+      if (url === '/api/data/job-b') {
+        return new Response(JSON.stringify({ detail: 'เกิดข้อผิดพลาดจากเซิร์ฟเวอร์' }), { status: 500 });
+      }
+      return okFetch(url, init);
+    }));
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-a/data');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-a' }, global: { plugins: [router] } });
+    await flushPromises();
+    expect(w.find('[data-testid="data-row-2"]').exists()).toBe(true);
+    expect(w.find('[data-testid="data-status-pill"]').exists()).toBe(true);
+
+    // Switch to job-b whose GET fails with 500 — job-a's rows must vanish and solve must be disabled
+    await w.setProps({ id: 'job-b' });
+    await flushPromises();
+    expect(w.find('[data-testid="data-row-2"]').exists()).toBe(false);
+    expect(w.find('[data-testid="data-status-pill"]').exists()).toBe(false);
+    expect(w.get('[data-testid="data-solve-btn"]').attributes('disabled')).toBeDefined();
+    expect(w.text()).toContain('เกิดข้อผิดพลาดจากเซิร์ฟเวอร์');
     w.unmount();
   });
 });

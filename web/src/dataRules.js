@@ -83,8 +83,11 @@ export function validateRow(row, tableSchema, existingRows = [], editIndex = -1)
 }
 
 // Finds rows in other tables that reference `targetRow` via schema `refs`.
-export function findReferences(targetTable, targetRow, schema = {}, allTables = {}) {
+// When the referenced column allows duplicates (e.g. study_plans.แผ่นงานแผนการเรียน),
+// only block if deleting this row removes the last copy of that value.
+export function findReferences(targetTable, targetRow, schema = {}, allTables = {}, targetIndex = -1) {
   const hits = [];
+  const targetRows = allTables?.[targetTable] || [];
   for (const table of TABLE_ORDER) {
     if (table === targetTable) continue;
     const refs = (schema?.[table]?.refs || []).filter((r) => r.table === targetTable);
@@ -94,6 +97,10 @@ export function findReferences(targetTable, targetRow, schema = {}, allTables = 
     for (const ref of refs) {
       const targetVal = String(targetRow?.[ref.to] ?? '').trim();
       if (!targetVal) continue;
+      const otherExists = targetIndex >= 0
+        ? targetRows.some((r, idx) => idx !== targetIndex && String(r?.[ref.to] ?? '').trim() === targetVal)
+        : targetRows.filter((r) => String(r?.[ref.to] ?? '').trim() === targetVal).length > 1;
+      if (otherExists) continue;
       rows.forEach((r, idx) => {
         if (String(r?.[ref.column] ?? '').trim() === targetVal) {
           matchedRows.add(idx + 2);

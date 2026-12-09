@@ -15,8 +15,8 @@ const STEPS = [
 const HEADING = {
   queued: 'กำลังรอคิว',
   running: 'กำลังจัดตาราง',
-  optimal: 'จัดตารางเสร็จแล้ว',
-  feasible: 'จัดตารางเสร็จแล้ว',
+  optimal: 'เสร็จสมบูรณ์',
+  feasible: 'เสร็จสมบูรณ์',
   infeasible: 'จัดตารางไม่ได้',
   error: 'เกิดข้อผิดพลาด',
 };
@@ -37,28 +37,62 @@ const rows = computed(() => {
     return { ...step, state, done };
   });
 });
-const heading = computed(() => HEADING[props.status] || 'ยังไม่เริ่ม');
+
+const statusLabel = computed(() => HEADING[props.status] || 'ยังไม่เริ่ม');
+const badgeClass = computed(() => {
+  if (props.status === 'optimal' || props.status === 'feasible') {
+    return 'border-success-border bg-success-bg text-success';
+  }
+  if (props.status === 'infeasible' || props.status === 'error') {
+    return 'border-error-border bg-error-bg text-error';
+  }
+  if (props.status === 'running' || props.status === 'queued') {
+    return 'border-primary-border bg-primary-soft text-primary';
+  }
+  return 'border-border bg-bg-surface text-text-secondary';
+});
 </script>
 
 <template>
-  <section class="rounded-card border border-border bg-bg-surface p-4 shadow-card" aria-live="polite">
-    <h3 class="font-bold text-text-primary">{{ heading }}</h3>
-    <ol class="mt-3 space-y-2.5">
+  <section class="rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5" aria-live="polite">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-base font-bold text-text-primary">ขั้นตอนการจัดตาราง</h3>
+      <span
+        class="inline-flex items-center gap-1 rounded-pill border px-2.5 py-0.5 text-xs font-semibold"
+        :class="badgeClass"
+      >
+        <template v-if="status === 'optimal' || status === 'feasible'">✓ </template>{{ statusLabel }}
+      </span>
+    </div>
+
+    <ol class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
       <li
         v-for="r in rows"
         :key="r.key"
-        class="flex flex-col gap-1 border-b border-border/60 pb-2 text-sm last:border-b-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+        class="flex flex-col justify-between gap-2 rounded-tile border p-3 text-sm"
+        :class="r.state === 'active' ? 'border-primary-border bg-primary-soft/50' : 'border-border/70 bg-bg-page'"
         :data-state="r.state"
       >
         <div>
-          <strong class="text-text-primary">{{ r.label }}</strong>
-          <span class="ml-1.5 text-text-secondary">{{ r.hint }}</span>
+          <strong class="block text-text-primary">{{ r.label }}</strong>
+          <span class="mt-0.5 block text-xs text-text-secondary">{{ r.hint }}</span>
         </div>
-        <span class="whitespace-nowrap tabular-nums" :class="r.state === 'active' ? 'font-semibold text-primary' : 'text-text-secondary'">
-          {{ STATE_TEXT[r.state] }}<template v-if="r.done"> · {{ Number(r.done.seconds).toFixed(1) }} วินาที</template><template v-if="r.done && r.key === 'cpsat'">
-            · <span :class="r.done.hard_violations === 0 && status !== 'infeasible' ? 'font-semibold text-success' : 'font-semibold text-error'">{{ status === 'infeasible' ? 'จัดตารางไม่ได้' : (r.done.hard_violations === 0 ? 'ไม่พบคาบชน' : `ผิดกฎ ${r.done.hard_violations} ข้อ`) }}</span>
-          </template>
-        </span>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
+          <span
+            class="inline-flex rounded-pill px-2 py-0.5 font-semibold"
+            :class="r.state === 'done' ? 'bg-success-bg text-success' : r.state === 'active' ? 'bg-primary text-white' : 'bg-bg-subtle text-text-muted'"
+          >
+            {{ STATE_TEXT[r.state] }}
+          </span>
+          <span v-if="r.done" class="text-text-secondary">{{ Number(r.done.seconds).toFixed(1) }} วินาที</span>
+          <span
+            v-if="r.done && r.key === 'cpsat'"
+            class="font-semibold"
+            :class="r.done.hard_violations === 0 && status !== 'infeasible' ? 'text-success' : 'text-error'"
+          >
+            · {{ status === 'infeasible' ? 'จัดตารางไม่ได้' : (r.done.hard_violations === 0 ? 'ไม่พบคาบชน' : `ผิดกฎ ${r.done.hard_violations} ข้อ`) }}
+          </span>
+        </div>
       </li>
     </ol>
   </section>

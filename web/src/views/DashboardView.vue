@@ -61,9 +61,15 @@ const teacherOptions = {
   scales: {
     x: {
       stacked: true,
+      grid: { display: false },
       ticks: { autoSkip: false, maxRotation: 45, minRotation: 30, font: { size: 11 } },
     },
-    y: { stacked: true, beginAtZero: true, title: { display: true, text: 'ชั่วโมง / สัปดาห์' } },
+    y: {
+      stacked: true,
+      beginAtZero: true,
+      grid: { color: '#F3F4F6' },
+      title: { display: true, text: 'ชั่วโมง / สัปดาห์' },
+    },
   },
   plugins: {
     legend: { position: 'bottom' },
@@ -116,6 +122,19 @@ const roomOptions = {
 const roomAvg = computed(() => {
   const use = roomSorted.value;
   return use.length ? (use.reduce((s, r) => s + r.percent, 0) / use.length).toFixed(1) : '0.0';
+});
+
+const roomTiers = computed(() => {
+  const use = roomSorted.value;
+  const total = use.length || 1;
+  const high = use.filter((r) => r.percent >= 75).length;
+  const mid = use.filter((r) => r.percent >= 40 && r.percent < 75).length;
+  const low = use.filter((r) => r.percent < 40).length;
+  return [
+    { key: 'high', label: 'หนาแน่น (≥ 75%)', count: high, pct: (high / total) * 100, dot: 'bg-room-high' },
+    { key: 'mid', label: 'สมดุล (40–74%)', count: mid, pct: (mid / total) * 100, dot: 'bg-room-mid' },
+    { key: 'low', label: 'ว่างมาก (< 40%)', count: low, pct: (low / total) * 100, dot: 'bg-room-low' },
+  ];
 });
 
 const roomChartHeight = computed(() => Math.max(340, roomSorted.value.length * 28));
@@ -199,22 +218,28 @@ onUnmounted(() => poller?.stop());
     <section
       v-if="!activeId || isNotStarted"
       data-testid="dashboard-empty"
-      class="flex flex-col items-center justify-center rounded-card border border-border bg-bg-surface px-6 py-12 text-center shadow-card"
+      class="flex flex-col items-center justify-center rounded-card border border-border bg-bg-surface px-6 py-10 text-center shadow-card sm:p-12"
     >
+      <div class="mb-4 flex size-12 items-center justify-center rounded-full bg-bg-subtle text-text-secondary" aria-hidden="true">
+        <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <path d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+      </div>
       <p v-if="expiredNote" class="mb-3 rounded-ctrl border border-warning-border bg-warning-bg px-3 py-1.5 text-sm text-warning">
         งานจัดตารางเดิมหมดอายุแล้ว กรุณาอัปโหลดข้อมูลใหม่
       </p>
       <h2 class="text-xl font-bold text-text-primary">
         {{ isNotStarted ? 'อัปโหลดข้อมูลแล้ว แต่ยังไม่ได้เริ่มจัดตาราง' : 'ยังไม่มีตารางสอนในระบบ' }}
       </h2>
-      <p class="mt-2 max-w-md text-sm text-text-secondary">
+      <p class="mt-2 max-w-md text-sm leading-relaxed text-text-secondary">
         {{ isNotStarted
           ? 'กลับไปหน้าอัปโหลดเพื่อตรวจสรุปข้อมูลและกดปุ่มจัดตาราง'
           : 'อัปโหลดไฟล์ข้อมูลวิทยาลัย (.zip หรือ .xlsx) เพื่อตรวจสอบข้อมูลและจัดตารางสอนอัตโนมัติ' }}
       </p>
       <RouterLink
         :to="{ path: '/upload', query: isMock() ? { mock: '1' } : {} }"
-        class="mt-6 inline-flex min-h-[48px] items-center rounded-ctrl bg-primary px-6 py-3 text-base font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="mt-6 inline-flex min-h-[44px] items-center rounded-ctrl bg-primary px-6 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         {{ isNotStarted ? 'ไปหน้าจัดตาราง' : 'อัปโหลดข้อมูลเพื่อเริ่ม' }}
       </RouterLink>
@@ -228,19 +253,27 @@ onUnmounted(() => poller?.stop());
           :data-testid="`card-${key}`"
           class="rounded-card border border-border bg-bg-surface p-4 shadow-card"
         >
-          <div class="text-sm text-text-secondary">{{ label }}</div>
-          <div class="text-[28px] font-bold leading-tight tabular-nums text-text-primary">{{ dash.cards[key] }}</div>
-          <div class="text-xs text-text-muted">{{ sub }}</div>
+          <div class="text-xs font-medium text-text-secondary">{{ label }}</div>
+          <div class="mt-1 text-3xl font-bold leading-tight tracking-tight tabular-nums text-text-primary">{{ dash.cards[key] }}</div>
+          <div class="mt-1 text-xs text-text-muted">{{ sub }}</div>
         </div>
         <div
           data-testid="card-clashes"
           class="rounded-card border p-4 shadow-card"
           :class="dash.cards.clashes === 0 ? 'border-success-border bg-success-bg' : 'border-error-border bg-error-bg'"
         >
-          <div class="text-sm text-text-secondary">คาบชน</div>
-          <div class="text-[28px] font-bold leading-tight tabular-nums" :class="dash.cards.clashes === 0 ? 'text-success' : 'text-error'">{{ dash.cards.clashes }}</div>
-          <div class="text-xs" :class="dash.cards.clashes === 0 ? 'text-success' : 'text-error'">
-            {{ dash.cards.clashes === 0 ? 'ผ่านกฎบังคับครบ' : 'พบข้อขัดแย้ง' }}
+          <div class="flex flex-wrap items-center justify-between gap-1">
+            <span class="whitespace-nowrap text-xs font-medium text-text-secondary">คาบชน</span>
+            <span
+              class="inline-flex items-center whitespace-nowrap rounded-pill border px-1.5 py-0.5 text-[10px] font-semibold"
+              :class="dash.cards.clashes === 0 ? 'border-success-border bg-bg-surface text-success' : 'border-error-border bg-bg-surface text-error'"
+            >
+              {{ dash.cards.clashes === 0 ? '✓ ผ่านกฎครบ' : 'พบข้อขัดแย้ง' }}
+            </span>
+          </div>
+          <div class="mt-1 text-3xl font-bold leading-tight tracking-tight tabular-nums" :class="dash.cards.clashes === 0 ? 'text-success' : 'text-error'">{{ dash.cards.clashes }}</div>
+          <div class="mt-1 text-xs" :class="dash.cards.clashes === 0 ? 'text-success' : 'text-error'">
+            {{ dash.cards.clashes === 0 ? 'ผ่านกฎบังคับครบ' : 'ต้องตรวจสอบ' }}
           </div>
         </div>
       </div>
@@ -255,41 +288,72 @@ onUnmounted(() => poller?.stop());
         <h2 class="text-lg font-bold text-error">
           {{ result.status === 'infeasible' ? 'ไม่สามารถจัดตารางให้ตรงตามเงื่อนไขทั้งหมดได้' : 'เกิดข้อผิดพลาด' }}
         </h2>
-        <p class="mt-1 text-sm text-text-secondary">
+        <p class="mt-1 text-sm leading-relaxed text-text-secondary">
           {{ result.status === 'infeasible'
             ? 'ระบบตรวจสอบพบเงื่อนไขที่ขัดแย้งกันในข้อมูลนำเข้า จึงไม่สร้างตารางที่มีคาบชน กรุณาตรวจสอบและแก้ไขตามรายการด้านล่าง'
             : 'เกิดข้อผิดพลาดระหว่างจัดตาราง กรุณาตรวจสอบรายละเอียดด้านล่างหรือลองจัดตารางใหม่อีกครั้ง' }}
         </p>
-        <a :href="pageHref('/upload')" class="mt-3 inline-flex min-h-[44px] items-center rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover">แก้ไขไฟล์และอัปโหลดใหม่</a>
+        <a :href="pageHref('/upload')" class="mt-4 inline-flex min-h-[44px] items-center rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:min-h-[38px]">แก้ไขไฟล์และอัปโหลดใหม่</a>
       </section>
 
       <template v-else-if="isSuccess && dash">
-        <section class="min-w-0 rounded-card border border-border bg-bg-surface p-4 shadow-card">
-          <h2 class="text-lg font-bold text-text-primary">ภาระสอนรายสัปดาห์ของครู แยกตามแผนกวิชา</h2>
-          <p class="mb-3 text-sm text-text-muted">เรียงตามแผนก แล้วตามชั่วโมงจากมากไปน้อย · ชี้แท่งกราฟเพื่อดูชั่วโมงรายวัน</p>
+        <section class="min-w-0 rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5">
+          <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-text-primary">ภาระสอนรายสัปดาห์ของครู แยกตามแผนกวิชา</h2>
+              <p class="mt-0.5 text-xs text-text-muted">เรียงตามแผนก แล้วตามชั่วโมงจากมากไปน้อย · ชี้แท่งกราฟเพื่อดูชั่วโมงรายวัน</p>
+            </div>
+            <span class="inline-flex items-center rounded-pill border border-border bg-bg-surface px-2.5 py-0.5 text-xs font-semibold text-text-secondary tabular-nums">
+              {{ sortedLoad.length }} คน
+            </span>
+          </div>
           <div class="overflow-x-auto">
             <div class="h-[340px]" :style="{ minWidth: `${teacherChartMinWidth}px` }"><Bar :data="teacherChart" :options="teacherOptions" /></div>
           </div>
         </section>
 
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <section class="min-w-0 rounded-card border border-border bg-bg-surface p-4 shadow-card lg:col-span-5">
-            <h2 class="text-lg font-bold text-text-primary">อัตราการใช้ห้องเรียนและโรงฝึกงาน (%)</h2>
-            <p class="mb-2 text-sm text-text-muted">คำนวณจากชั่วโมงใช้งานจริงเทียบกับ 40 คาบต่อสัปดาห์</p>
-            <div class="mb-3 flex flex-wrap gap-2 text-sm">
-              <span class="rounded-pill bg-bg-subtle px-3 py-1">เฉลี่ยทั้งวิทยาลัย: <span class="tabular-nums">{{ roomAvg }}%</span></span>
+          <section class="min-w-0 rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5 lg:col-span-5">
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <h2 class="text-base font-bold text-text-primary">อัตราการใช้ห้องเรียนและโรงฝึกงาน (%)</h2>
+              <span class="inline-flex shrink-0 items-center rounded-pill border border-border bg-bg-surface px-2.5 py-0.5 text-xs font-semibold text-text-secondary tabular-nums">
+                เฉลี่ย {{ roomAvg }}%
+              </span>
             </div>
-            <div :style="{ height: `${roomChartHeight}px` }"><Bar :data="roomChart" :options="roomOptions" /></div>
-            <ul class="mt-3 flex flex-wrap gap-3 text-xs text-text-secondary">
-              <li><span class="mr-1 inline-block size-2.5 rounded-full bg-room-high"></span>หนาแน่น (≥ 75%)</li>
-              <li><span class="mr-1 inline-block size-2.5 rounded-full bg-room-mid"></span>สมดุล (40–74%)</li>
-              <li><span class="mr-1 inline-block size-2.5 rounded-full bg-room-low"></span>ว่างมาก (&lt; 40%)</li>
+            <p class="text-xs text-text-muted">คำนวณจากชั่วโมงใช้งานจริงเทียบกับ 40 คาบต่อสัปดาห์</p>
+
+            <div class="my-3 flex h-2.5 w-full gap-1 overflow-hidden rounded-pill bg-bg-subtle" aria-hidden="true">
+              <div
+                v-for="t in roomTiers.filter((x) => x.count > 0)"
+                :key="t.key"
+                :class="t.dot"
+                :style="{ width: `${t.pct}%` }"
+                class="h-full rounded-pill"
+              />
+            </div>
+            <ul class="mb-4 space-y-1.5 text-xs text-text-secondary">
+              <li v-for="t in roomTiers" :key="t.key" class="flex items-center justify-between">
+                <span class="flex items-center gap-1.5">
+                  <span class="inline-block size-2.5 rounded-full" :class="t.dot" />
+                  {{ t.label }}
+                </span>
+                <span class="font-semibold tabular-nums text-text-primary">{{ t.count }} ห้อง</span>
+              </li>
             </ul>
+
+            <div :style="{ height: `${roomChartHeight}px` }"><Bar :data="roomChart" :options="roomOptions" /></div>
           </section>
 
-          <section class="min-w-0 overflow-x-auto rounded-card border border-border bg-bg-surface p-3 shadow-card sm:p-4 lg:col-span-7">
-            <h2 class="text-lg font-bold text-text-primary">ชั่วโมงเรียนรายวันของแต่ละกลุ่มเรียน</h2>
-            <p class="mb-3 text-sm text-text-muted">ตรวจความสม่ำเสมอตลอดสัปดาห์ · สีเข้ม = ชั่วโมงมาก</p>
+          <section class="min-w-0 overflow-x-auto rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5 lg:col-span-7">
+            <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h2 class="text-base font-bold text-text-primary">ชั่วโมงเรียนรายวันของแต่ละกลุ่มเรียน</h2>
+                <p class="mt-0.5 text-xs text-text-muted">ตรวจความสม่ำเสมอตลอดสัปดาห์ · สีเข้ม = ชั่วโมงมาก</p>
+              </div>
+              <span class="inline-flex items-center rounded-pill border border-border bg-bg-surface px-2.5 py-0.5 text-xs font-semibold text-text-secondary tabular-nums">
+                {{ heat.length }} กลุ่ม
+              </span>
+            </div>
             <div class="text-sm">
               <div class="grid items-center gap-1" style="grid-template-columns: minmax(84px,1.8fr) repeat(5, minmax(30px,1fr)) minmax(44px,0.9fr)">
                 <div class="font-semibold text-text-secondary">กลุ่มเรียน</div>

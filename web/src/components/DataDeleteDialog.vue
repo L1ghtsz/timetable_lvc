@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted } from 'vue';
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue';
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -12,6 +12,10 @@ const props = defineProps({
 });
 const emit = defineEmits(['close', 'confirm', 'jump']);
 
+const dialogRef = ref(null);
+const okBtnRef = ref(null);
+const cancelBtnRef = ref(null);
+
 function close() {
   if (props.saving) return;
   emit('close');
@@ -23,8 +27,34 @@ function formatRows(rows) {
 }
 
 function onKeydown(e) {
-  if (e.key === 'Escape' && props.open) close();
+  if (!props.open) return;
+  if (e.key === 'Escape') {
+    close();
+    return;
+  }
+  if (e.key === 'Tab' && dialogRef.value) {
+    const focusables = dialogRef.value.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 }
+
+watch(
+  () => props.open,
+  async (isOpen) => {
+    if (!isOpen) return;
+    await nextTick();
+    (props.references.length ? okBtnRef.value : cancelBtnRef.value)?.focus?.();
+  },
+);
 
 onMounted(() => window.addEventListener('keydown', onKeydown));
 onUnmounted(() => window.removeEventListener('keydown', onKeydown));
@@ -40,7 +70,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
     aria-labelledby="delete-dialog-title"
     @click.self="close"
   >
-    <div class="w-full max-w-lg rounded-card border border-border bg-bg-surface p-5 shadow-card">
+    <div ref="dialogRef" class="w-full max-w-lg rounded-card border border-border bg-bg-surface p-5 shadow-card">
       <template v-if="references.length">
         <h2 id="delete-dialog-title" class="text-lg font-bold text-error">ยังลบแถวนี้ไม่ได้</h2>
         <p class="mt-2 text-sm text-text-secondary">
@@ -58,7 +88,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
             <button
               type="button"
               :data-testid="`jump-${ref.table}`"
-              class="min-h-[36px] rounded-ctrl border border-primary-border bg-bg-surface px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              class="min-h-[44px] rounded-ctrl border border-primary-border bg-bg-surface px-3 py-1 text-xs font-semibold text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[36px]"
               @click="emit('jump', ref.table)"
             >
               ไปที่แท็บนี้ →
@@ -67,6 +97,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
         </ul>
         <div class="mt-5 flex justify-end">
           <button
+            ref="okBtnRef"
             type="button"
             data-testid="delete-dialog-ok"
             class="min-h-[44px] rounded-ctrl bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -87,6 +118,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
         </p>
         <div class="mt-5 flex justify-end gap-2">
           <button
+            ref="cancelBtnRef"
             type="button"
             class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-semibold text-text-secondary hover:bg-bg-subtle disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             :disabled="saving"

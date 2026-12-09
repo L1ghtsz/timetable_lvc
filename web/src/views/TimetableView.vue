@@ -99,62 +99,68 @@ onUnmounted(() => poller?.stop());
     </template>
 
     <template v-if="isDone">
-      <div role="tablist" class="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
-        <button
-          v-for="v in VIEWS"
-          :key="v.key"
-          role="tab"
-          type="button"
-          :aria-selected="view === v.key"
-          class="min-h-[44px] rounded-ctrl border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          :class="view === v.key ? 'border-primary bg-primary text-white' : 'border-border-strong bg-bg-surface text-text-secondary hover:bg-bg-subtle'"
-          @click="view = v.key"
-        >
-          {{ v.label }}
-        </button>
-      </div>
+      <section class="overflow-hidden rounded-card border border-border bg-bg-surface shadow-card">
+        <div class="flex flex-col gap-3 border-b border-border p-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+          <div role="tablist" class="inline-grid grid-cols-3 gap-1 rounded-ctrl bg-bg-subtle p-1 sm:inline-flex">
+            <button
+              v-for="v in VIEWS"
+              :key="v.key"
+              role="tab"
+              type="button"
+              :aria-selected="view === v.key"
+              class="min-h-[40px] rounded-[6px] px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[34px]"
+              :class="view === v.key ? 'bg-bg-surface font-semibold text-text-primary shadow-xs' : 'font-medium text-text-secondary hover:text-text-primary'"
+              @click="view = v.key"
+            >
+              {{ v.label }}
+            </button>
+          </div>
 
-      <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-        <select
-          v-model="selected"
-          class="min-h-[44px] w-full rounded-ctrl border border-border-strong bg-bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-auto sm:min-w-[16rem]"
-          aria-label="เลือกรายการ"
-        >
-          <option v-for="o in pickerOptions" :key="o.id" :value="o.id">{{ o.name }}</option>
-        </select>
-        <div class="grid grid-cols-2 gap-2 sm:flex">
-          <button
-            type="button"
-            class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3 py-2 text-sm font-semibold text-text-secondary hover:bg-bg-subtle disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            :disabled="selectedIndex <= 0"
-            @click="step(-1)"
-          >‹ ก่อนหน้า</button>
-          <button
-            type="button"
-            class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3 py-2 text-sm font-semibold text-text-secondary hover:bg-bg-subtle disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            :disabled="selectedIndex < 0 || selectedIndex >= pickerOptions.length - 1"
-            @click="step(1)"
-          >ถัดไป ›</button>
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3.5 py-2 text-sm font-medium text-text-primary hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
+              @click="pdf(false)"
+            >{{ currentViewMeta.pdfLabel }}</button>
+            <button
+              type="button"
+              class="min-h-[44px] rounded-ctrl bg-primary px-3.5 py-2 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
+              @click="pdf(true)"
+            >ดาวน์โหลด PDF ทั้งหมด</button>
+          </div>
         </div>
-        <span v-if="view === 'teacher' && teacherHours !== undefined" class="rounded-pill bg-bg-subtle px-3 py-1.5 text-sm text-text-secondary tabular-nums">
-          ชั่วโมงสอนรวม <strong class="text-text-primary">{{ teacherHours }}</strong> ชม./สัปดาห์
-        </span>
-      </div>
 
-      <TimetableGrid :result="result" :view="view" :id="selected" />
+        <div class="flex flex-col gap-2 border-b border-border bg-bg-page/60 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 sm:px-5">
+          <select
+            v-model="selected"
+            class="min-h-[44px] w-full rounded-ctrl border border-border-strong bg-bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px] sm:w-auto sm:min-w-[16rem]"
+            aria-label="เลือกรายการ"
+          >
+            <option v-for="o in pickerOptions" :key="o.id" :value="o.id">{{ o.name }}</option>
+          </select>
+          <div class="grid grid-cols-2 gap-2 sm:flex">
+            <button
+              type="button"
+              class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-bg-subtle disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
+              :disabled="selectedIndex <= 0"
+              @click="step(-1)"
+            >‹ ก่อนหน้า</button>
+            <button
+              type="button"
+              class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-bg-subtle disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
+              :disabled="selectedIndex < 0 || selectedIndex >= pickerOptions.length - 1"
+              @click="step(1)"
+            >ถัดไป ›</button>
+          </div>
+          <span v-if="view === 'teacher' && teacherHours !== undefined" class="inline-flex items-center rounded-pill border border-border bg-bg-surface px-3 py-1 text-xs font-medium text-text-secondary tabular-nums">
+            ชั่วโมงสอนรวม <strong class="ml-1 text-text-primary">{{ teacherHours }}</strong> ชม./สัปดาห์
+          </span>
+        </div>
 
-      <div class="flex flex-wrap gap-2">
-        <button
-          type="button"
-          class="min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          @click="pdf(true)"
-        >ดาวน์โหลด PDF ทั้งหมด</button>
-        <button
-          type="button"
-          class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          @click="pdf(false)"
-        >{{ currentViewMeta.pdfLabel }}</button>
-      </div>
+        <div class="p-4 sm:p-5">
+          <TimetableGrid :result="result" :view="view" :id="selected" />
+        </div>
+      </section>
 
       <IssueList :issues="result.issues || []" />
     </template>

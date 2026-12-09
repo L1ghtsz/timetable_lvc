@@ -152,14 +152,19 @@ onUnmounted(() => poller?.stop());
     <p v-if="props.lost && !jobId" role="alert" class="rounded-ctrl border border-warning-border bg-warning-bg p-3 text-sm text-warning">{{ LOST_MESSAGE }}</p>
     <p v-if="error" role="alert" class="rounded-ctrl border border-error-border bg-error-bg p-3 text-sm text-error">{{ error }}</p>
 
-    <section class="space-y-3 rounded-card border border-border bg-bg-surface p-4 shadow-card">
-      <h2 class="text-lg font-bold text-text-primary">1. เลือกไฟล์ข้อมูล (.zip หรือ .xlsx ไม่เกิน {{ MAX_MB }} MB)</h2>
+    <section class="space-y-4 rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-bold text-text-primary">1. เลือกไฟล์ข้อมูล (.zip หรือ .xlsx ไม่เกิน {{ MAX_MB }} MB)</h2>
+        <span class="inline-flex items-center rounded-pill border border-border bg-bg-surface px-2.5 py-0.5 text-xs font-semibold text-text-secondary">
+          {{ file ? 'เลือกไฟล์แล้ว' : 'รอเลือกไฟล์' }}
+        </span>
+      </div>
       <FileDropZone v-model="file" :max-mb="MAX_MB" :disabled="busy || solving" @update:model-value="error = ''" />
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
           data-testid="upload-btn"
-          class="min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          class="min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
           :disabled="!file || busy || solving"
           @click="upload"
         >
@@ -167,7 +172,7 @@ onUnmounted(() => poller?.stop());
         </button>
         <button
           type="button"
-          class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary hover:bg-bg-subtle disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-medium text-text-primary hover:bg-bg-subtle disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
           :disabled="downloadingTemplate"
           @click="template"
         >
@@ -175,7 +180,7 @@ onUnmounted(() => poller?.stop());
         </button>
       </div>
       <p class="text-xs text-text-muted">หากส่งออก CSV จาก Excel ให้เลือก CSV UTF-8 เพื่อไม่ให้ภาษาไทยเพี้ยน</p>
-      <details class="rounded-ctrl border border-border bg-bg-page px-3 py-2 text-sm text-text-secondary">
+      <details class="rounded-tile border border-border bg-bg-page px-3.5 py-2.5 text-sm text-text-secondary">
         <summary class="cursor-pointer font-semibold text-text-primary">วิธีล็อกครูผู้สอนในไฟล์แม่แบบ (แผ่นงาน teacher_locks)</summary>
         <ul class="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed">
           <li><strong>ถ้าเว้นว่างไว้:</strong> ระบบจะเลือกครูที่สอนวิชานั้นได้ให้อัตโนมัติและเกลี่ยภาระสอนให้สมดุล</li>
@@ -185,8 +190,16 @@ onUnmounted(() => poller?.stop());
       </details>
     </section>
 
-    <section v-if="validation" class="space-y-3 rounded-card border border-border bg-bg-surface p-4 shadow-card">
-      <h2 class="text-lg font-bold text-text-primary">2. ผลการตรวจข้อมูล</h2>
+    <section v-if="validation" class="space-y-4 rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-bold text-text-primary">2. ผลการตรวจข้อมูล</h2>
+        <span
+          class="inline-flex items-center rounded-pill border px-2.5 py-0.5 text-xs font-semibold"
+          :class="validation.ok !== false ? 'border-success-border bg-success-bg text-success' : 'border-error-border bg-error-bg text-error'"
+        >
+          {{ validation.ok !== false ? '✓ พร้อมจัดตาราง' : `ต้องแก้ ${(validation.errors || []).length} ข้อ` }}
+        </span>
+      </div>
       <p
         v-if="validation.ok !== false"
         role="status"
@@ -194,15 +207,15 @@ onUnmounted(() => poller?.stop());
       >
         {{ warningCount ? `ตรวจข้อมูลผ่านแล้ว พร้อมจัดตารางสอน (มีคำเตือน ${warningCount} รายการ)` : 'ตรวจข้อมูลผ่านแล้ว พร้อมจัดตารางสอน' }}
       </p>
-      <dl v-if="summary" class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+      <dl v-if="summary" class="grid grid-cols-2 gap-2.5 text-sm sm:grid-cols-4">
         <div
           v-for="[key, label] in SUMMARY"
           :key="key"
-          class="rounded-ctrl p-2.5"
-          :class="key === 'locks' && summary[key] > 0 ? 'border border-lock-border bg-lock-bg' : 'bg-bg-subtle'"
+          class="rounded-tile border p-3"
+          :class="key === 'locks' && summary[key] > 0 ? 'border-lock-border bg-lock-bg' : 'border-border/70 bg-bg-page'"
         >
           <dt class="text-xs text-text-secondary">{{ label }}</dt>
-          <dd class="font-bold tabular-nums" :class="key === 'locks' && summary[key] > 0 ? 'text-lock-text' : 'text-text-primary'">
+          <dd class="mt-0.5 font-bold tabular-nums" :class="key === 'locks' && summary[key] > 0 ? 'text-lock-text' : 'text-text-primary'">
             {{ key === 'locks' ? (summary[key] === 0 ? '0 (เลือกอัตโนมัติ)' : `${summary[key]} รายการ`) : summary[key] }}
           </dd>
         </div>
@@ -211,12 +224,20 @@ onUnmounted(() => poller?.stop());
       <IssueList :issues="[...(validation.errors || []), ...(validation.warnings || [])]" />
     </section>
 
-    <section v-if="jobId" class="space-y-3 rounded-card border border-border bg-bg-surface p-4 shadow-card">
-      <h2 class="text-lg font-bold text-text-primary">{{ validation ? '3. จัดตาราง' : 'งานจัดตารางล่าสุด' }}</h2>
+    <section v-if="jobId" class="space-y-4 rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-bold text-text-primary">{{ validation ? '3. จัดตาราง' : 'งานจัดตารางล่าสุด' }}</h2>
+        <span
+          v-if="solving"
+          class="inline-flex items-center rounded-pill border border-primary-border bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary"
+        >
+          กำลังประมวลผล
+        </span>
+      </div>
       <button
         type="button"
         data-testid="solve-btn"
-        class="min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
         :disabled="!canSolve"
         @click="solve"
       >

@@ -83,7 +83,7 @@ function clearFile() {
       tabindex="0"
       data-testid="dropzone"
       :aria-disabled="disabled ? 'true' : undefined"
-      class="flex cursor-pointer flex-col items-center justify-center rounded-card border-2 border-dashed px-4 py-8 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      class="flex cursor-pointer flex-col items-center justify-center rounded-tile border-2 border-dashed px-4 py-8 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       :class="[
         dragging ? 'border-solid border-primary bg-primary-soft' : 'border-border-strong bg-bg-page hover:border-primary hover:bg-primary-soft/50',
         disabled ? 'pointer-events-none opacity-60' : '',

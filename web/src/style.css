@@ -11,25 +11,25 @@
   font-weight: 600 700;
 }
 
-/* Tokens from KAREN's v2 design (design/ui-design.md §2). */
+/* Tokens from KAREN's Preline Admin Dashboard look (docs/superpowers/specs/2026-12-09-preline-look.md §2). */
 @theme {
   /* Brand & Interactive */
-  --color-primary: #1D4ED8;
-  --color-primary-hover: #1E40AF;
+  --color-primary: #2563EB;
+  --color-primary-hover: #1D4ED8;
   --color-primary-soft: #EFF6FF;
   --color-primary-border: #BFDBFE;
 
   /* Surfaces & Structural Borders */
-  --color-bg-page: #F8FAFC;
+  --color-bg-page: #F9FAFB;
   --color-bg-surface: #FFFFFF;
-  --color-bg-subtle: #F1F5F9;
-  --color-border: #E2E8F0;
-  --color-border-strong: #CBD5E1;
+  --color-bg-subtle: #F3F4F6;
+  --color-border: #E5E7EB;
+  --color-border-strong: #D1D5DB;
 
   /* Ink / Typography */
-  --color-text-primary: #0F172A;
-  --color-text-secondary: #475569;
-  --color-text-muted: #64748B;
+  --color-text-primary: #111827;
+  --color-text-secondary: #4B5563;
+  --color-text-muted: #6B7280;
 
   /* Semantic Status */
   --color-success: #15803D;
@@ -101,10 +101,12 @@
   --font-sans: "Sarabun", "Noto Sans Thai", "Leelawadee UI", "Thonburi", Tahoma, system-ui, -apple-system, sans-serif;
 
   /* Radii & Elevation */
-  --radius-card: 12px;
+  --radius-card: 14px;
+  --radius-tile: 10px;
   --radius-ctrl: 8px;
   --radius-pill: 9999px;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 1px rgba(15, 23, 42, 0.03);
+  --shadow-card: 0 1px 2px rgba(17, 24, 39, 0.04);
+  --shadow-xs: 0 1px 1px rgba(17, 24, 39, 0.05);
 }
 
 body {

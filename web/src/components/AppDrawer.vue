@@ -22,6 +22,11 @@ const isData = computed(() => route.name === 'data' || route.name === 'data-home
 const isTimetable = computed(() => route.name === 'timetable');
 const dataPath = computed(() => (activeJobId.value ? `/jobs/${activeJobId.value}/data` : '/data'));
 
+const navItemClass = (active) =>
+  active
+    ? 'bg-bg-subtle font-semibold text-text-primary'
+    : 'text-text-secondary hover:bg-bg-subtle/70 hover:text-text-primary';
+
 function close() {
   emit('close');
 }
@@ -70,15 +75,21 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
     id="app-drawer"
     aria-label="เมนูหลัก"
     :data-open="open ? 'true' : 'false'"
-    class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-border bg-bg-surface transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0"
+    class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-border bg-bg-surface transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0"
     :class="open ? 'translate-x-0' : '-translate-x-full max-lg:invisible'"
   >
     <div class="flex h-14 items-center justify-between border-b border-border px-4">
       <RouterLink
         :to="linkTo('/')"
-        class="text-base font-bold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="flex items-center gap-2.5 text-sm font-bold text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
-        ระบบจัดตารางสอนอาชีวะ
+        <span class="flex size-7 shrink-0 items-center justify-center rounded-ctrl bg-primary text-white" aria-hidden="true">
+          <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M3 10h18M9 4v16" />
+          </svg>
+        </span>
+        <span class="truncate">ระบบจัดตารางสอน</span>
       </RouterLink>
       <button
         ref="closeBtnRef"
@@ -94,66 +105,101 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
       </button>
     </div>
 
-    <nav aria-label="นำทางหลัก" class="flex-1 space-y-1 p-3">
-      <RouterLink
-        :to="linkTo('/')"
-        :aria-current="isDashboard ? 'page' : undefined"
-        class="flex min-h-[44px] items-center rounded-ctrl px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        :class="isDashboard ? 'bg-primary-soft font-semibold text-primary' : 'text-text-secondary hover:bg-bg-subtle hover:text-text-primary'"
-      >
-        แดชบอร์ด
-      </RouterLink>
+    <nav aria-label="นำทางหลัก" class="flex-1 overflow-y-auto px-3 pb-4">
+      <div class="px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wider text-text-muted">ภาพรวม</div>
+      <div class="space-y-0.5">
+        <RouterLink
+          :to="linkTo('/')"
+          :aria-current="isDashboard ? 'page' : undefined"
+          class="flex min-h-[44px] items-center gap-2.5 rounded-ctrl px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[40px]"
+          :class="navItemClass(isDashboard)"
+        >
+          <svg class="size-[18px] shrink-0" :class="isDashboard ? 'text-text-primary' : 'text-text-muted'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13h8V3H3v10Zm10 8h8V11h-8v10ZM3 21h8v-6H3v6Zm10-10h8V3h-8v8Z" />
+          </svg>
+          <span>แดชบอร์ด</span>
+        </RouterLink>
 
-      <RouterLink
-        :to="linkTo('/upload')"
-        :aria-current="isUpload ? 'page' : undefined"
-        class="flex min-h-[44px] items-center rounded-ctrl px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        :class="isUpload ? 'bg-primary-soft font-semibold text-primary' : 'text-text-secondary hover:bg-bg-subtle hover:text-text-primary'"
-      >
-        อัปโหลดและจัดตาราง
-      </RouterLink>
+        <RouterLink
+          v-if="activeJobId"
+          :to="linkTo(`/jobs/${activeJobId}`)"
+          :aria-current="isTimetable ? 'page' : undefined"
+          class="flex min-h-[44px] items-center gap-2.5 rounded-ctrl px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[40px]"
+          :class="navItemClass(isTimetable)"
+        >
+          <svg class="size-[18px] shrink-0" :class="isTimetable ? 'text-text-primary' : 'text-text-muted'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
+          <span>ตารางสอน</span>
+        </RouterLink>
+        <span
+          v-else
+          aria-disabled="true"
+          data-testid="nav-timetable-disabled"
+          class="flex min-h-[44px] cursor-not-allowed items-center gap-2.5 rounded-ctrl px-3 text-sm text-text-muted opacity-50 sm:min-h-[40px]"
+        >
+          <svg class="size-[18px] shrink-0 text-text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
+          <span>ตารางสอน</span>
+        </span>
+      </div>
 
-      <RouterLink
-        :to="linkTo(dataPath)"
-        data-testid="nav-data"
-        :aria-current="isData ? 'page' : undefined"
-        class="flex min-h-[44px] items-center rounded-ctrl px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        :class="isData ? 'bg-primary-soft font-semibold text-primary' : 'text-text-secondary hover:bg-bg-subtle hover:text-text-primary'"
-      >
-        ข้อมูล
-      </RouterLink>
+      <div class="px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wider text-text-muted">จัดการข้อมูล</div>
+      <div class="space-y-0.5">
+        <RouterLink
+          :to="linkTo('/upload')"
+          :aria-current="isUpload ? 'page' : undefined"
+          class="flex min-h-[44px] items-center gap-2.5 rounded-ctrl px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[40px]"
+          :class="navItemClass(isUpload)"
+        >
+          <svg class="size-[18px] shrink-0" :class="isUpload ? 'text-text-primary' : 'text-text-muted'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+          <span>อัปโหลดและจัดตาราง</span>
+        </RouterLink>
 
-      <RouterLink
-        v-if="activeJobId"
-        :to="linkTo(`/jobs/${activeJobId}`)"
-        :aria-current="isTimetable ? 'page' : undefined"
-        class="flex min-h-[44px] items-center rounded-ctrl px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        :class="isTimetable ? 'bg-primary-soft font-semibold text-primary' : 'text-text-secondary hover:bg-bg-subtle hover:text-text-primary'"
-      >
-        ตารางสอน
-      </RouterLink>
-      <span
-        v-else
-        aria-disabled="true"
-        data-testid="nav-timetable-disabled"
-        class="flex min-h-[44px] cursor-not-allowed items-center rounded-ctrl px-3 py-2 text-sm text-text-muted opacity-50"
-      >
-        ตารางสอน
-      </span>
+        <RouterLink
+          :to="linkTo(dataPath)"
+          data-testid="nav-data"
+          :aria-current="isData ? 'page' : undefined"
+          class="flex min-h-[44px] items-center gap-2.5 rounded-ctrl px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[40px]"
+          :class="navItemClass(isData)"
+        >
+          <svg class="size-[18px] shrink-0" :class="isData ? 'text-text-primary' : 'text-text-muted'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <ellipse cx="12" cy="5" rx="9" ry="3" />
+            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3" />
+          </svg>
+          <span>ข้อมูล</span>
+        </RouterLink>
+      </div>
 
-      <hr class="my-2 border-border" />
-
-      <button
-        type="button"
-        class="flex min-h-[44px] w-full items-center rounded-ctrl px-3 py-2 text-left text-sm text-text-secondary hover:bg-bg-subtle hover:text-text-primary disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        :disabled="downloading"
-        @click="getTemplate"
-      >
-        {{ downloading ? 'กำลังสร้างแม่แบบ…' : 'ดาวน์โหลดแม่แบบ .xlsx' }}
-      </button>
-      <p v-if="templateError" role="alert" class="rounded-ctrl border border-error-border bg-error-bg px-2.5 py-1.5 text-xs text-error">
-        {{ templateError }}
-      </p>
+      <div class="px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wider text-text-muted">เครื่องมือ</div>
+      <div class="space-y-1">
+        <button
+          type="button"
+          class="flex min-h-[44px] w-full items-center gap-2.5 rounded-ctrl px-3 text-left text-sm text-text-secondary hover:bg-bg-subtle/70 hover:text-text-primary disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[40px]"
+          :disabled="downloading"
+          @click="getTemplate"
+        >
+          <svg class="size-[18px] shrink-0 text-text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+          <span>{{ downloading ? 'กำลังสร้างแม่แบบ…' : 'ดาวน์โหลดแม่แบบ .xlsx' }}</span>
+        </button>
+        <p v-if="templateError" role="alert" class="rounded-ctrl border border-error-border bg-error-bg px-2.5 py-1.5 text-xs text-error">
+          {{ templateError }}
+        </p>
+      </div>
     </nav>
+
+    <div class="mt-auto border-t border-border p-3">
+      <p class="text-xs font-medium text-text-primary">
+        {{ activeJobId ? 'มีงานจัดตารางที่เปิดอยู่' : 'ยังไม่มีงานในระบบ' }}
+      </p>
+      <p class="mt-0.5 text-[11px] text-text-muted">เก็บข้อมูลชั่วคราว 24 ชม. · แนะนำส่งออก Excel</p>
+    </div>
   </aside>
 </template>
