@@ -1,9 +1,10 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
-import { FileDown, Upload, ClipboardCheck, CalendarCog, House } from 'lucide-vue-next';
-import { pollResult, downloadFile, isLostJob, setLastJob, forgetLastJob, TERMINAL, isMock, startSolve } from '../api.js';
+import { FileDown, Upload, ClipboardCheck, CalendarCog, House, X } from 'lucide-vue-next';
+import { pollResult, downloadFile, isLostJob, setLastJob, forgetLastJob, TERMINAL, isMock, startSolve, getJobData } from '../api.js';
 import { goLost, pageHref, formatPickerOptions } from '../nav.js';
+import { filterEntries } from '../dataRules.js';
 import { nextStep, deriveJobState } from '../nextStep.js';
 import { updateJobResult } from '../jobStore.js';
 import { useToast } from '../toast.js';
@@ -22,6 +23,7 @@ const VIEWS = [
   { key: 'room', label: 'รายห้อง', pdfLabel: 'ดาวน์โหลด PDF ห้องนี้' },
 ];
 const result = ref(null);
+const groupRows = ref([]);
 const validView = (value) => VIEWS.some((item) => item.key === value);
 const view = ref(validView(route.query.view) ? String(route.query.view) : 'group');
 const selected = ref(String(route.query.key || ''));
@@ -29,6 +31,35 @@ const error = ref('');
 let poller = null;
 
 const isDone = computed(() => ['optimal', 'feasible'].includes(result.value?.status));
+const deptOptions = computed(() => [...new Set(groupRows.value.map((row) => String(row?.['สาขาวิชา'] ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th')));
+const levelOptions = computed(() => [...new Set(groupRows.value.map((row) => String(row?.['ชั้นปี ปวช.'] ?? '').trim()).filter(Boolean))].sort((a, b) => Number(a) - Number(b)));
+const activeFilters = computed(() => ({
+  dept: typeof route.query.f_dept === 'string' && deptOptions.value.includes(route.query.f_dept) ? route.query.f_dept : '',
+  level: typeof route.query.f_level === 'string' && levelOptions.value.includes(route.query.f_level) ? route.query.f_level : '',
+}));
+const filterActive = computed(() => Boolean(activeFilters.value.dept || activeFilters.value.level));
+const matchingGroupIds = computed(() => new Set(
+  groupRows.value
+    .filter((row) =>
+      (!activeFilters.value.dept || String(row?.['สาขาวิชา'] ?? '').trim() === activeFilters.value.dept) &&
+      (!activeFilters.value.level || String(row?.['ชั้นปี ปวช.'] ?? '').trim() === activeFilters.value.level))
+    .map((row) => row?.['รหัสกลุ่มเรียน']),
+));
+const filteredEntries = computed(() => filterEntries(result.value?.entries || [], groupRows.value, activeFilters.value));
+
+function setFilter(key, value) {
+  const query = { ...route.query };
+  if (value) query[`f_${key}`] = value;
+  else delete query[`f_${key}`];
+  router.replace({ query });
+}
+
+function clearFilters() {
+  const query = { ...route.query };
+  delete query.f_dept;
+  delete query.f_level;
+  router.replace({ query });
+}
 const primaryStep = computed(() => nextStep(deriveJobState({
   jobId: props.id,
   fetchError: Boolean(error.value && !result.value),
@@ -39,7 +70,12 @@ const pickerOptions = computed(() => {
   const r = result.value;
   if (!r) return [];
   const map = view.value === 'group' ? r.groups : view.value === 'teacher' ? r.teachers : r.rooms;
-  return formatPickerOptions(map, view.value);
+  const all = formatPickerOptions(map, view.value);
+  if (!filterActive.value) return all;
+  const allowed = view.value === 'group'
+    ? matchingGroupIds.value
+    : new Set(filteredEntries.value.map((entry) => entry[view.value === 'teacher' ? 'teacher_id' : 'room_id']));
+  return all.filter((item) => allowed.has(item.id));
 });
 watch(pickerOptions, (opts) => {
   if (!opts.some((o) => o.id === selected.value)) selected.value = opts[0]?.id || '';
@@ -118,6 +154,11 @@ async function runNextStep() {
 
 onMounted(() => {
   setLastJob(props.id);
+  getJobData(props.id).then((data) => {
+    groupRows.value = Array.isArray(data?.tables?.student_groups) ? data.tables.student_groups : [];
+  }).catch(() => {
+    groupRows.value = [];
+  });
   poller = pollResult(props.id, (r) => {
     result.value = r;
     updateJobResult(props.id, r);
@@ -199,9 +240,39 @@ onUnmounted(() => poller?.stop());
         </div>
 
         <div class="flex flex-col gap-2 border-b border-border bg-bg-page/60 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 sm:px-5">
+          <template v-if="groupRows.length">
+            <select
+              data-testid="timetable-filter-dept"
+              aria-label="แผนก"
+              :value="activeFilters.dept"
+              class="min-h-[44px] w-full rounded-ctrl border border-border-field bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-[38px] sm:w-auto"
+              @change="setFilter('dept', $event.target.value)"
+            >
+              <option value="">ทุกแผนก</option>
+              <option v-for="dept in deptOptions" :key="dept" :value="dept">{{ dept }}</option>
+            </select>
+            <select
+              data-testid="timetable-filter-level"
+              aria-label="ระดับชั้น"
+              :value="activeFilters.level"
+              class="min-h-[44px] w-full rounded-ctrl border border-border-field bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-[38px] sm:w-auto"
+              @change="setFilter('level', $event.target.value)"
+            >
+              <option value="">ทุกระดับชั้น</option>
+              <option v-for="level in levelOptions" :key="level" :value="level">ปวช.{{ level }}</option>
+            </select>
+            <button
+              v-if="filterActive"
+              type="button"
+              data-testid="clear-timetable-filters"
+              class="btn-secondary !min-h-[38px]"
+              @click="clearFilters"
+            ><X class="size-4" :stroke-width="2" aria-hidden="true" /><span>ล้างตัวกรอง</span></button>
+          </template>
           <select
             v-model="selected"
-            class="min-h-[44px] w-full rounded-ctrl border border-border-strong bg-bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px] sm:w-auto sm:min-w-[16rem]"
+            data-testid="timetable-picker"
+            class="min-h-[44px] w-full rounded-ctrl border border-border-field bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-[38px] sm:w-auto sm:min-w-[16rem]"
             aria-label="เลือกรายการ"
           >
             <option v-for="o in pickerOptions" :key="o.id" :value="o.id">{{ o.name }}</option>
@@ -226,7 +297,14 @@ onUnmounted(() => poller?.stop());
         </div>
 
         <div class="p-4 sm:p-5">
-          <TimetableGrid :result="result" :view="view" :id="selected" />
+          <div v-if="filterActive && !pickerOptions.length" data-testid="timetable-filter-empty" class="py-8 text-center text-sm text-text-secondary">
+            <p>ไม่มีรายการตรงกับตัวกรอง</p>
+            <button type="button" class="btn-secondary mt-3" @click="clearFilters">
+              <X class="size-4" :stroke-width="2" aria-hidden="true" />
+              <span>ล้างตัวกรอง</span>
+            </button>
+          </div>
+          <TimetableGrid v-else :result="result" :view="view" :id="selected" />
         </div>
       </section>
 

@@ -377,7 +377,16 @@ function clearHomeFilters() {
 }
 
 function timetableLocation(view = lookupView.value, key = lookupKey.value) {
-  return { path: `/jobs/${activeId.value}`, query: { ...(isMock() ? { mock: '1' } : {}), view, ...(key ? { key } : {}) } };
+  return {
+    path: `/jobs/${activeId.value}`,
+    query: {
+      ...(isMock() ? { mock: '1' } : {}),
+      ...(homeFilters.value.dept ? { f_dept: homeFilters.value.dept } : {}),
+      ...(homeFilters.value.level ? { f_level: homeFilters.value.level } : {}),
+      view,
+      ...(key ? { key } : {}),
+    },
+  };
 }
 
 function syncLookupFromQuery() {
