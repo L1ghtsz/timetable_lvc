@@ -8,7 +8,7 @@ import {
   CircleX, Info, X, Loader2,
 } from 'lucide-vue-next';
 import { pollResult, isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob, downloadFile, getJobData, startSolve } from '../api.js';
-import { goLost } from '../nav.js';
+import { goLost, filterTimetableItems, exportAllPdfUrl } from '../nav.js';
 import { TABLE_ORDER, filterEntries } from '../dataRules.js';
 import { nextStep, deriveJobState } from '../nextStep.js';
 import { updateJobCounts, updateJobResult, clearJobMeta } from '../jobStore.js';
@@ -16,6 +16,7 @@ import { useToast } from '../toast.js';
 import StageProgress from '../components/StageProgress.vue';
 import IssueList from '../components/IssueList.vue';
 import TimetableGrid from '../components/TimetableGrid.vue';
+import DownloadAllDialog from '../components/DownloadAllDialog.vue';
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 ChartJS.defaults.font.family = '"IBM Plex Sans Thai", Sarabun, system-ui, sans-serif';
@@ -31,6 +32,7 @@ const error = ref('');
 const expiredNote = ref(false);
 const lookupView = ref(['group', 'room', 'teacher'].includes(route.query.view) ? route.query.view : 'group');
 const lookupKey = ref(String(route.query.key || ''));
+const confirmDownloadAll = ref(false);
 let poller = null;
 
 const LOOKUP_TABLES = { group: 'student_groups', teacher: 'teachers', room: 'rooms' };
@@ -462,10 +464,12 @@ function load(targetId) {
   poller.done.catch(handle);
 }
 
+const downloadItems = computed(() => filterTimetableItems(result.value, groupRows.value, homeFilters.value));
+
 async function downloadPdf() {
   error.value = '';
   try {
-    await downloadFile(`/api/export/${encodeURIComponent(activeId.value)}.pdf?view=all`, 'timetable-all.pdf');
+    await downloadFile(exportAllPdfUrl(activeId.value, homeFilters.value), 'timetable-all.pdf');
     toast.success('ดาวน์โหลดแล้ว');
   } catch (err) {
     toast.error('ดาวน์โหลดไม่สำเร็จ');
@@ -473,12 +477,20 @@ async function downloadPdf() {
   }
 }
 
+function confirmPdfAll() {
+  confirmDownloadAll.value = false;
+  return downloadPdf();
+}
+
 async function runNextStep() {
   const step = primaryStep.value;
   if (!step) return;
   if (step.action === 'upload') return router.push({ path: '/upload', query: isMock() ? { mock: '1' } : {} });
   if (step.action === 'data') return router.push(dataLocation(step.table));
-  if (step.action === 'pdf') return downloadPdf();
+  if (step.action === 'pdf') {
+    confirmDownloadAll.value = true;
+    return;
+  }
   if (step.action === 'retry') return load(activeId.value);
   if (step.action === 'solve' && activeId.value) {
     try {
@@ -515,7 +527,7 @@ onUnmounted(() => poller?.stop());
         v-if="primaryStep"
         type="button"
         data-testid="next-step-btn"
-        class="btn-primary"
+        :class="primaryStep.action === 'pdf' ? 'btn-download' : 'btn-primary'"
         @click="runNextStep"
       >
         <Upload v-if="primaryStep.action === 'upload'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
@@ -592,7 +604,7 @@ onUnmounted(() => poller?.stop());
           <option v-for="level in levelOptions" :key="level" :value="level">ปวช.{{ level }}</option>
         </select>
       </label>
-      <button v-if="homeFilterActive" data-testid="clear-home-filters" type="button" class="btn-secondary self-start sm:self-end" @click="clearHomeFilters"><X class="size-[18px]" :stroke-width="2" aria-hidden="true" /><span>ล้างตัวกรอง</span></button>
+      <button v-if="homeFilterActive" data-testid="clear-home-filters" type="button" class="btn-danger border-error text-error w-full sm:ml-auto sm:w-auto sm:self-end" @click="clearHomeFilters"><X class="size-[18px]" :stroke-width="2" aria-hidden="true" /><span>ล้างตัวกรอง</span></button>
     </section>
 
     <section v-if="activeId" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="หัวข้อข้อมูล">
@@ -613,10 +625,10 @@ onUnmounted(() => poller?.stop());
         <span class="block font-semibold text-text-primary">ตารางสอน</span><span class="text-xs text-text-muted">เปิดตารางของงานนี้</span>
       </RouterLink>
       <div v-else data-testid="quick-timetable-disabled" aria-disabled="true" class="rounded-card border border-border bg-bg-page p-4 text-text-muted"><span class="block font-semibold">ตารางสอน</span><span class="text-xs">{{ activeId ? 'จัดตารางให้สำเร็จก่อน' : 'นำเข้าไฟล์ก่อน' }}</span></div>
-      <button type="button" :disabled="!activeId || !isSuccess" @click="downloadPdf"
+      <button type="button" data-testid="quick-pdf-btn" :disabled="!activeId || !isSuccess" @click="confirmDownloadAll = true"
         class="rounded-card border border-border bg-surface p-4 text-left disabled:cursor-not-allowed disabled:bg-bg-page disabled:text-text-muted"
-        :class="activeId && isSuccess ? 'card-interactive' : ''">
-        <span class="block font-semibold">ดาวน์โหลด PDF</span><span class="text-xs">{{ !activeId ? 'นำเข้าไฟล์ก่อน' : isSuccess ? 'พิมพ์ตารางทั้งหมด' : 'จัดตารางให้สำเร็จก่อน' }}</span>
+        :class="activeId && isSuccess ? 'card-interactive !border-download text-download hover:!bg-download-soft hover:!border-download-hover' : ''">
+        <span class="block font-semibold">ดาวน์โหลด PDF</span><span class="text-xs" :class="activeId && isSuccess ? 'text-text-secondary' : ''">{{ !activeId ? 'นำเข้าไฟล์ก่อน' : isSuccess ? 'พิมพ์ตารางทั้งหมด' : 'จัดตารางให้สำเร็จก่อน' }}</span>
       </button>
     </section>
 
@@ -795,5 +807,13 @@ onUnmounted(() => poller?.stop());
       <p>ไม่มีกลุ่มเรียนตรงกับตัวกรอง</p>
       <button type="button" class="mt-2 font-semibold text-primary underline" @click="clearHomeFilters">ล้างตัวกรอง</button>
     </section>
+
+    <DownloadAllDialog
+      :open="confirmDownloadAll"
+      :items="downloadItems"
+      :filters="homeFilters"
+      @close="confirmDownloadAll = false"
+      @confirm="confirmPdfAll"
+    />
   </div>
 </template>

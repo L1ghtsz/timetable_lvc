@@ -15,15 +15,21 @@ vi.mock('vue-chartjs', async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function mountDashboard(data = mock, query = '', tables = mockData.tables) {
-  vi.stubGlobal('fetch', vi.fn(async (url) => new Response(JSON.stringify(
-    url.startsWith('/api/data/') ? { tables, validation: { ok: true, errors: [], warnings: [] } } : data,
-  ), { status: 200 })));
+  const fetchSpy = vi.fn(async (url) => {
+    if (url.startsWith('/api/export/')) return new Response(new Blob(['%PDF-1.4']), { status: 200 });
+    return new Response(JSON.stringify(
+      url.startsWith('/api/data/') ? { tables, validation: { ok: true, errors: [], warnings: [] } } : data,
+    ), { status: 200 });
+  });
+  vi.stubGlobal('fetch', fetchSpy);
+  if (!URL.createObjectURL) URL.createObjectURL = vi.fn(() => 'blob:mock');
+  if (!URL.revokeObjectURL) URL.revokeObjectURL = vi.fn();
   const router = createAppRouter(createMemoryHistory());
   await router.push(`/jobs/mock/dashboard${query}`);
   await router.isReady();
   const wrapper = mount(DashboardView, { props: { id: 'mock' }, global: { plugins: [router] } });
   await flushPromises();
-  return { wrapper, router };
+  return { wrapper, router, fetchSpy };
 }
 
 describe('DashboardView home hub', () => {
@@ -295,6 +301,39 @@ describe('DashboardView home hub', () => {
     const { wrapper } = await mountDashboard(sample, '?f_dept=ช่างยนต์&f_level=1', { ...mockData.tables, student_groups: groups });
     expect(wrapper.get('[data-testid="home-filter-empty"]').text()).toContain('ไม่มีกลุ่มเรียนตรงกับตัวกรอง');
     expect(wrapper.findAll('.chart-stub')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it('uses red clear button last in home filters and confirms dashboard PDF downloads with active filters', async () => {
+    const groupIds = Object.keys(mock.groups);
+    const groups = groupIds.map((id, i) => ({
+      'รหัสกลุ่มเรียน': id,
+      'สาขาวิชา': i === 0 ? 'ช่างยนต์' : 'ช่างไฟฟ้า',
+      'ชั้นปี ปวช.': '1',
+    }));
+    const { wrapper, fetchSpy } = await mountDashboard(mock, '?f_dept=ช่างยนต์', { ...mockData.tables, student_groups: groups });
+
+    const clearBtn = wrapper.get('[data-testid="clear-home-filters"]');
+    const filterChildren = Array.from(wrapper.get('[data-testid="home-filters"]').element.children);
+    expect(filterChildren[filterChildren.length - 1]).toBe(clearBtn.element);
+    expect(clearBtn.classes()).toContain('btn-danger');
+    expect(clearBtn.classes()).toContain('border-error');
+    expect(clearBtn.classes()).toContain('text-error');
+
+    expect(wrapper.get('[data-testid="next-step-btn"]').classes()).toContain('btn-download');
+
+    // Quick PDF card opens confirm dialog and sends f_dept on confirm
+    await wrapper.get('[data-testid="quick-pdf-btn"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="download-all-filter-summary"]').text()).toBe('ตามตัวกรอง: แผนก ช่างยนต์');
+    await wrapper.get('[data-testid="download-all-confirm"]').trigger('click');
+    await flushPromises();
+
+    const exportCalls = fetchSpy.mock.calls.filter(([url]) => String(url).startsWith('/api/export/'));
+    expect(exportCalls).toHaveLength(1);
+    const url = new URL(exportCalls[0][0], 'http://localhost');
+    expect(url.searchParams.get('f_dept')).toBe('ช่างยนต์');
+    expect(url.searchParams.get('f_level')).toBeNull();
     wrapper.unmount();
   });
 });

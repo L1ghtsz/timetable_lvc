@@ -91,6 +91,12 @@
   --color-success-bg: #F0FDF4;
   --color-success-border: #BBF7D0;
 
+  /* Download / Export (Green) */
+  --color-download: #15803D;
+  --color-download-hover: #166534;
+  --color-download-press: #14532D;
+  --color-download-soft: #DCFCE7;
+
   --color-warning: #B45309;
   --color-warning-bg: #FFFBEB;
   --color-warning-border: #FDE68A;
@@ -173,11 +179,13 @@ body {
   line-height: 1.5;
 }
 
-/* Three button levels with clear hover, press, and disabled states */
+/* Button levels with clear hover, press, and disabled states */
 .btn-primary,
 .btn-secondary,
 .btn-danger,
-.btn-danger-solid {
+.btn-danger-solid,
+.btn-download,
+.btn-download-outline {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -231,6 +239,40 @@ body {
   background-color: var(--color-error-bg);
 }
 .btn-danger:active:not(:disabled) {
+  background-color: var(--color-error-border);
+  transform: scale(0.98);
+}
+
+.btn-download {
+  min-height: 44px;
+  padding: 0.5rem 1.125rem;
+  background-color: var(--color-download);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+.btn-download:hover:not(:disabled) {
+  background-color: var(--color-download-hover);
+}
+.btn-download:active:not(:disabled) {
+  background-color: var(--color-download-press);
+  transform: scale(0.98);
+}
+
+.btn-download-outline {
+  min-height: 40px;
+  padding: 0.45rem 0.9rem;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-download);
+  color: var(--color-download);
+  font-weight: 500;
+}
+.btn-download-outline:hover:not(:disabled) {
+  background-color: var(--color-download-soft);
+}
+.btn-download-outline:active:not(:disabled) {
+  background-color: var(--color-download-soft);
+  border-color: var(--color-download-press);
+  color: var(--color-download-press);
   transform: scale(0.98);
 }
 
@@ -251,7 +293,9 @@ body {
 .btn-primary:disabled,
 .btn-secondary:disabled,
 .btn-danger:disabled,
-.btn-danger-solid:disabled {
+.btn-danger-solid:disabled,
+.btn-download:disabled,
+.btn-download-outline:disabled {
   opacity: 0.5;
   cursor: not-allowed;
   transform: none;
@@ -259,7 +303,9 @@ body {
 .btn-primary:focus-visible,
 .btn-secondary:focus-visible,
 .btn-danger:focus-visible,
-.btn-danger-solid:focus-visible {
+.btn-danger-solid:focus-visible,
+.btn-download:focus-visible,
+.btn-download-outline:focus-visible {
   outline: 2px solid var(--color-ink);
   outline-offset: 2px;
 }
@@ -311,6 +357,8 @@ body {
   .btn-secondary:active:not(:disabled),
   .btn-danger:active:not(:disabled),
   .btn-danger-solid:active:not(:disabled),
+  .btn-download:active:not(:disabled),
+  .btn-download-outline:active:not(:disabled),
   .card-interactive:hover:not(:disabled),
   .card-interactive:active:not(:disabled) {
     transform: none;
@@ -373,5 +421,6 @@ body {
 .timetable .day-head {
   background: var(--color-ink-soft);
   color: var(--color-text);
+  font-size: 15px;
   font-weight: 700;
 }

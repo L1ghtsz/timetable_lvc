@@ -45,12 +45,18 @@ describe('Look and flow quality guards', () => {
     const inkActive = parseCssVar(css, '--color-ink-active');
     const textMuted = parseCssVar(css, '--color-text-muted');
     const sidebarFocus = parseCssVar(css, '--color-sidebar-focus');
+    const download = parseCssVar(css, '--color-download');
+    const downloadHover = parseCssVar(css, '--color-download-hover');
+    const downloadPress = parseCssVar(css, '--color-download-press');
 
     expect(contrastRatio('#FFFFFF', ink)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#FFFFFF', inkHover)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#FFFFFF', inkActive)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(textMuted, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(sidebarFocus, ink)).toBeGreaterThanOrEqual(3.0);
+    expect(contrastRatio('#FFFFFF', download)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#FFFFFF', downloadHover)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#FFFFFF', downloadPress)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('bundles IBM Plex Sans Thai woff2 fonts with OFL.txt and defines prefers-reduced-motion', () => {

@@ -3,14 +3,14 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { FileDown, Upload, ClipboardCheck, CalendarCog, House, X } from 'lucide-vue-next';
 import { pollResult, downloadFile, isLostJob, setLastJob, forgetLastJob, TERMINAL, isMock, startSolve, getJobData } from '../api.js';
-import { goLost, pageHref, formatPickerOptions } from '../nav.js';
-import { filterEntries } from '../dataRules.js';
+import { goLost, pageHref, filterTimetableItems, exportAllPdfUrl } from '../nav.js';
 import { nextStep, deriveJobState } from '../nextStep.js';
 import { updateJobResult } from '../jobStore.js';
 import { useToast } from '../toast.js';
 import TimetableGrid from '../components/TimetableGrid.vue';
 import StageProgress from '../components/StageProgress.vue';
 import IssueList from '../components/IssueList.vue';
+import DownloadAllDialog from '../components/DownloadAllDialog.vue';
 
 const props = defineProps({ id: { type: String, required: true } });
 const router = useRouter();
@@ -18,9 +18,9 @@ const route = useRoute();
 const toast = useToast();
 
 const VIEWS = [
-  { key: 'group', label: 'รายกลุ่มเรียน', pdfLabel: 'ดาวน์โหลด PDF กลุ่มนี้' },
-  { key: 'teacher', label: 'รายครู', pdfLabel: 'ดาวน์โหลด PDF ครูท่านนี้' },
-  { key: 'room', label: 'รายห้อง', pdfLabel: 'ดาวน์โหลด PDF ห้องนี้' },
+  { key: 'group', label: 'รายกลุ่มเรียน', pdfLabel: 'ดาวน์โหลด PDF กลุ่มนี้', pickerLabel: 'เลือกกลุ่มเรียน', gridTitlePrefix: 'ตารางเรียน' },
+  { key: 'teacher', label: 'รายครู', pdfLabel: 'ดาวน์โหลด PDF ครูท่านนี้', pickerLabel: 'เลือกครู', gridTitlePrefix: 'ตารางสอน' },
+  { key: 'room', label: 'รายห้อง', pdfLabel: 'ดาวน์โหลด PDF ห้องนี้', pickerLabel: 'เลือกห้อง', gridTitlePrefix: 'ตารางใช้ห้อง' },
 ];
 const result = ref(null);
 const groupRows = ref([]);
@@ -28,6 +28,7 @@ const validView = (value) => VIEWS.some((item) => item.key === value);
 const view = ref(validView(route.query.view) ? String(route.query.view) : 'group');
 const selected = ref(String(route.query.key || ''));
 const error = ref('');
+const confirmDownloadAll = ref(false);
 let poller = null;
 
 const isDone = computed(() => ['optimal', 'feasible'].includes(result.value?.status));
@@ -38,14 +39,7 @@ const activeFilters = computed(() => ({
   level: typeof route.query.f_level === 'string' && levelOptions.value.includes(route.query.f_level) ? route.query.f_level : '',
 }));
 const filterActive = computed(() => Boolean(activeFilters.value.dept || activeFilters.value.level));
-const matchingGroupIds = computed(() => new Set(
-  groupRows.value
-    .filter((row) =>
-      (!activeFilters.value.dept || String(row?.['สาขาวิชา'] ?? '').trim() === activeFilters.value.dept) &&
-      (!activeFilters.value.level || String(row?.['ชั้นปี ปวช.'] ?? '').trim() === activeFilters.value.level))
-    .map((row) => row?.['รหัสกลุ่มเรียน']),
-));
-const filteredEntries = computed(() => filterEntries(result.value?.entries || [], groupRows.value, activeFilters.value));
+const filteredItems = computed(() => filterTimetableItems(result.value, groupRows.value, activeFilters.value));
 
 function setFilter(key, value) {
   const query = { ...route.query };
@@ -67,15 +61,9 @@ const primaryStep = computed(() => nextStep(deriveJobState({
 }), 'timetable'));
 const currentViewMeta = computed(() => VIEWS.find((v) => v.key === view.value) || VIEWS[0]);
 const pickerOptions = computed(() => {
-  const r = result.value;
-  if (!r) return [];
-  const map = view.value === 'group' ? r.groups : view.value === 'teacher' ? r.teachers : r.rooms;
-  const all = formatPickerOptions(map, view.value);
-  if (!filterActive.value) return all;
-  const allowed = view.value === 'group'
-    ? matchingGroupIds.value
-    : new Set(filteredEntries.value.map((entry) => entry[view.value === 'teacher' ? 'teacher_id' : 'room_id']));
-  return all.filter((item) => allowed.has(item.id));
+  if (view.value === 'group') return filteredItems.value.groups;
+  if (view.value === 'teacher') return filteredItems.value.teachers;
+  return filteredItems.value.rooms;
 });
 watch(pickerOptions, (opts) => {
   if (!opts.some((o) => o.id === selected.value)) selected.value = opts[0]?.id || '';
@@ -89,6 +77,7 @@ watch(() => [route.query.view, route.query.key], ([nextView, nextKey]) => {
   if (nextKey !== undefined) selected.value = String(nextKey);
 });
 const selectedIndex = computed(() => pickerOptions.value.findIndex((o) => o.id === selected.value));
+const selectedOption = computed(() => pickerOptions.value.find((o) => o.id === selected.value) || null);
 const teacherHours = computed(() => result.value?.teacher_load?.[selected.value]);
 
 function step(delta) {
@@ -110,7 +99,7 @@ function handle(err) {
 async function pdf(all) {
   error.value = '';
   try {
-    if (all) await downloadFile(`/api/export/${props.id}.pdf?view=all`, 'timetable-all.pdf');
+    if (all) await downloadFile(exportAllPdfUrl(props.id, activeFilters.value), 'timetable-all.pdf');
     else await downloadFile(`/api/export/${props.id}.pdf?view=${view.value}&id=${encodeURIComponent(selected.value)}`, `timetable-${view.value}-${selected.value}.pdf`);
     toast.success('ดาวน์โหลดแล้ว');
   } catch (err) {
@@ -119,10 +108,18 @@ async function pdf(all) {
   }
 }
 
+function confirmPdfAll() {
+  confirmDownloadAll.value = false;
+  return pdf(true);
+}
+
 async function runNextStep() {
   const step = primaryStep.value;
   if (!step) return;
-  if (step.action === 'pdf') return pdf(true);
+  if (step.action === 'pdf') {
+    confirmDownloadAll.value = true;
+    return;
+  }
   if (step.action === 'upload') return router.push({ path: '/upload', query: isMock() ? { mock: '1' } : {} });
   if (step.action === 'data') return router.push({ path: `/jobs/${props.id}/data`, query: { ...(isMock() ? { mock: '1' } : {}), table: step.table } });
   if (step.action === 'retry') {
@@ -185,7 +182,7 @@ onUnmounted(() => poller?.stop());
           v-if="primaryStep"
           type="button"
           data-testid="next-step-btn"
-          class="btn-primary"
+          :class="primaryStep.action === 'pdf' ? 'btn-download' : 'btn-primary'"
           @click="runNextStep"
         >
           <FileDown v-if="primaryStep.action === 'pdf'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
@@ -233,50 +230,53 @@ onUnmounted(() => poller?.stop());
           <div class="flex flex-wrap gap-2">
             <button
               type="button"
-              class="btn-secondary"
+              data-testid="single-pdf-btn"
+              class="btn-download-outline"
               @click="pdf(false)"
             ><FileDown class="size-[18px]" :stroke-width="2" aria-hidden="true" /><span>{{ currentViewMeta.pdfLabel }}</span></button>
           </div>
         </div>
 
-        <div class="flex flex-col gap-2 border-b border-border bg-bg-page/60 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 sm:px-5">
+        <div data-testid="timetable-filter-row" class="flex flex-col gap-3 border-b border-border bg-bg-page/60 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-3 sm:px-5">
           <template v-if="groupRows.length">
-            <select
-              data-testid="timetable-filter-dept"
-              aria-label="แผนก"
-              :value="activeFilters.dept"
-              class="min-h-[44px] w-full rounded-ctrl border border-border-field bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-[38px] sm:w-auto"
-              @change="setFilter('dept', $event.target.value)"
-            >
-              <option value="">ทุกแผนก</option>
-              <option v-for="dept in deptOptions" :key="dept" :value="dept">{{ dept }}</option>
-            </select>
-            <select
-              data-testid="timetable-filter-level"
-              aria-label="ระดับชั้น"
-              :value="activeFilters.level"
-              class="min-h-[44px] w-full rounded-ctrl border border-border-field bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-[38px] sm:w-auto"
-              @change="setFilter('level', $event.target.value)"
-            >
-              <option value="">ทุกระดับชั้น</option>
-              <option v-for="level in levelOptions" :key="level" :value="level">ปวช.{{ level }}</option>
-            </select>
-            <button
-              v-if="filterActive"
-              type="button"
-              data-testid="clear-timetable-filters"
-              class="btn-secondary !min-h-[38px]"
-              @click="clearFilters"
-            ><X class="size-4" :stroke-width="2" aria-hidden="true" /><span>ล้างตัวกรอง</span></button>
+            <div class="flex w-full flex-col gap-1 sm:w-auto">
+              <label for="timetable-filter-dept" class="text-xs font-semibold text-text-secondary">แผนก</label>
+              <select
+                id="timetable-filter-dept"
+                data-testid="timetable-filter-dept"
+                :value="activeFilters.dept"
+                class="min-h-[44px] w-full rounded-ctrl border border-border-field bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-[38px] sm:w-auto"
+                @change="setFilter('dept', $event.target.value)"
+              >
+                <option value="">ทุกแผนก</option>
+                <option v-for="dept in deptOptions" :key="dept" :value="dept">{{ dept }}</option>
+              </select>
+            </div>
+            <div class="flex w-full flex-col gap-1 sm:w-auto">
+              <label for="timetable-filter-level" class="text-xs font-semibold text-text-secondary">ระดับชั้น</label>
+              <select
+                id="timetable-filter-level"
+                data-testid="timetable-filter-level"
+                :value="activeFilters.level"
+                class="min-h-[44px] w-full rounded-ctrl border border-border-field bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-[38px] sm:w-auto"
+                @change="setFilter('level', $event.target.value)"
+              >
+                <option value="">ทุกระดับชั้น</option>
+                <option v-for="level in levelOptions" :key="level" :value="level">ปวช.{{ level }}</option>
+              </select>
+            </div>
           </template>
-          <select
-            v-model="selected"
-            data-testid="timetable-picker"
-            class="min-h-[44px] w-full rounded-ctrl border border-border-field bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-[38px] sm:w-auto sm:min-w-[16rem]"
-            aria-label="เลือกรายการ"
-          >
-            <option v-for="o in pickerOptions" :key="o.id" :value="o.id">{{ o.name }}</option>
-          </select>
+          <div class="flex w-full flex-col gap-1 sm:w-auto">
+            <label for="timetable-picker" class="text-xs font-semibold text-text-secondary">{{ currentViewMeta.pickerLabel }}</label>
+            <select
+              id="timetable-picker"
+              v-model="selected"
+              data-testid="timetable-picker"
+              class="min-h-[44px] w-full rounded-ctrl border border-border-field bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-[38px] sm:w-auto sm:min-w-[16rem]"
+            >
+              <option v-for="o in pickerOptions" :key="o.id" :value="o.id">{{ o.name }}</option>
+            </select>
+          </div>
           <div class="grid grid-cols-2 gap-2 sm:flex">
             <button
               type="button"
@@ -291,24 +291,44 @@ onUnmounted(() => poller?.stop());
               @click="step(1)"
             >ถัดไป ›</button>
           </div>
-          <span v-if="view === 'teacher' && teacherHours !== undefined" class="inline-flex items-center rounded-pill border border-border bg-bg-surface px-3 py-1 text-xs font-medium text-text-secondary tabular-nums">
+          <span v-if="view === 'teacher' && teacherHours !== undefined" class="inline-flex min-h-[38px] items-center rounded-pill border border-border bg-bg-surface px-3 py-1 text-xs font-medium text-text-secondary tabular-nums">
             ชั่วโมงสอนรวม <strong class="ml-1 text-text-primary">{{ teacherHours }}</strong> ชม./สัปดาห์
           </span>
+          <button
+            v-if="groupRows.length && filterActive"
+            type="button"
+            data-testid="clear-timetable-filters"
+            class="btn-danger border-error text-error !min-h-[38px] w-full sm:ml-auto sm:w-auto"
+            @click="clearFilters"
+          ><X class="size-4" :stroke-width="2" aria-hidden="true" /><span>ล้างตัวกรอง</span></button>
         </div>
 
         <div class="p-4 sm:p-5">
           <div v-if="filterActive && !pickerOptions.length" data-testid="timetable-filter-empty" class="py-8 text-center text-sm text-text-secondary">
             <p>ไม่มีรายการตรงกับตัวกรอง</p>
-            <button type="button" class="btn-secondary mt-3" @click="clearFilters">
+            <button type="button" class="btn-danger border-error text-error mt-3" @click="clearFilters">
               <X class="size-4" :stroke-width="2" aria-hidden="true" />
               <span>ล้างตัวกรอง</span>
             </button>
           </div>
-          <TimetableGrid v-else :result="result" :view="view" :id="selected" />
+          <template v-else>
+            <h2 v-if="selectedOption" data-testid="timetable-grid-title" class="mb-3 text-base font-bold text-text-primary">
+              {{ currentViewMeta.gridTitlePrefix }} · {{ selectedOption.name }}
+            </h2>
+            <TimetableGrid :result="result" :view="view" :id="selected" />
+          </template>
         </div>
       </section>
 
       <IssueList :issues="result.issues || []" />
     </template>
+
+    <DownloadAllDialog
+      :open="confirmDownloadAll"
+      :items="filteredItems"
+      :filters="activeFilters"
+      @close="confirmDownloadAll = false"
+      @confirm="confirmPdfAll"
+    />
   </div>
 </template>

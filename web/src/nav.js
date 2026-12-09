@@ -1,4 +1,5 @@
 import { isMock, forgetLastJob } from './api.js';
+import { filterEntries } from './dataRules.js';
 
 // Keeps ?mock=1 when moving between pages.
 export function pageHref(path) {
@@ -40,4 +41,40 @@ export function formatPickerOptions(map, view) {
     const name = list ? `${item.label} กลุ่ม ${list.indexOf(item.id) + 1}` : item.label;
     return { id: item.id, name };
   });
+}
+
+// Narrows groups, teachers, and rooms by active f_dept / f_level filters with names-only labels.
+export function filterTimetableItems(result, groupRows, filters = {}) {
+  if (!result) return { groups: [], teachers: [], rooms: [] };
+  const allGroups = formatPickerOptions(result.groups, 'group');
+  const allTeachers = formatPickerOptions(result.teachers, 'teacher');
+  const allRooms = formatPickerOptions(result.rooms, 'room');
+  const dept = String(filters?.dept || '').trim();
+  const level = String(filters?.level || '').trim();
+  if (!dept && !level) {
+    return { groups: allGroups, teachers: allTeachers, rooms: allRooms };
+  }
+  const rows = Array.isArray(groupRows) ? groupRows : [];
+  const matchingGroupIds = new Set(
+    rows
+      .filter((row) =>
+        (!dept || String(row?.['สาขาวิชา'] ?? '').trim() === dept) &&
+        (!level || String(row?.['ชั้นปี ปวช.'] ?? '').trim() === level))
+      .map((row) => row?.['รหัสกลุ่มเรียน']),
+  );
+  const entries = filterEntries(result.entries || [], rows, { dept, level });
+  const allowedTeachers = new Set(entries.map((entry) => entry.teacher_id));
+  const allowedRooms = new Set(entries.map((entry) => entry.room_id));
+  return {
+    groups: allGroups.filter((item) => matchingGroupIds.has(item.id)),
+    teachers: allTeachers.filter((item) => allowedTeachers.has(item.id)),
+    rooms: allRooms.filter((item) => allowedRooms.has(item.id)),
+  };
+}
+
+export function exportAllPdfUrl(jobId, filters = {}) {
+  const params = new URLSearchParams({ view: 'all' });
+  if (filters?.dept) params.set('f_dept', filters.dept);
+  if (filters?.level) params.set('f_level', filters.level);
+  return `/api/export/${encodeURIComponent(jobId)}.pdf?${params.toString()}`;
 }
