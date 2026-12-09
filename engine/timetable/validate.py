@@ -1,0 +1,237 @@
+"""Validate normalized tables and assemble the immutable solver dataset."""
+
+from collections import defaultdict
+
+from engine.timetable.grid import split_hours
+from engine.timetable.model import Block, Course, Dataset, Group, Issue, Room, Section, Teacher
+
+REQUIRED = {
+    "courses": ("คีย์รายวิชา", "รายวิชา", "หมวดวิชา"),
+    "course_rooms": ("คีย์รายวิชา", "รหัสห้อง"),
+    "rooms": ("รหัสห้อง", "ชื่อห้องหรือพื้นที่", "ประเภทห้อง", "ความจุ (คน)"),
+    "student_groups": ("รหัสกลุ่มเรียน", "สาขาวิชา", "ชั้นปี ปวช.", "จำนวนผู้เรียน (คน)", "แผ่นงานแผนการเรียน", "รหัสพื้นที่กิจกรรม"),
+    "study_plans": ("แผ่นงานแผนการเรียน", "ภาคเรียน", "ปีการศึกษา", "คีย์รายวิชา", "ทฤษฎี (ชม./สัปดาห์)", "ปฏิบัติ (ชม./สัปดาห์)"),
+    "teachers": ("รหัสครู", "ชื่อ–นามสกุลครู (สมมติ)", "แผนกวิชา"),
+    "teacher_courses": ("รหัสครู", "คีย์รายวิชา", "แผนที่สอนได้"),
+}
+
+
+def _value(row, key, default=""):
+    return str(row.get(key, default) or "").strip()
+
+
+def _integer(row, key, table, issues, *, default=0, row_number=None):
+    value = _value(row, key)
+    if not value:
+        return default
+    try:
+        number = float(value)
+        if number < 0 or not number.is_integer():
+            raise ValueError
+        return int(number)
+    except (ValueError, OverflowError):
+        issues.append(Issue("error", table, row_number or row.get("_row", 1), f"คอลัมน์ {key} ต้องเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป"))
+        return default
+
+
+def _csv_list(value):
+    return tuple(part.strip() for part in value.split(",") if part.strip())
+
+
+def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[Issue], dict]:
+    issues: list[Issue] = []
+    for table, columns in REQUIRED.items():
+        rows = tables.get(table)
+        if rows is None:
+            issues.append(Issue("error", table, 1, f"ไม่พบตาราง {table}"))
+            continue
+        present = set().union(*(row.keys() for row in rows)) if rows else set()
+        for column in columns:
+            if column not in present:
+                issues.append(Issue("error", table, 1, f"ขาดคอลัมน์ {column}"))
+
+    courses: dict[str, Course] = {}
+    rooms: dict[str, Room] = {}
+    groups: dict[str, Group] = {}
+    teachers: dict[str, Teacher] = {}
+
+    def records(table, id_column):
+        result = {}
+        for row in tables.get(table, []):
+            key = _value(row, id_column)
+            row_num = row.get("_row", 1)
+            if not key:
+                issues.append(Issue("error", table, row_num, f"กรุณากรอก {id_column}"))
+            elif key in result:
+                issues.append(Issue("error", table, row_num, f"รหัส {key} ซ้ำ กรุณาแก้ให้ไม่ซ้ำ"))
+            else:
+                result[key] = row
+        return result
+
+    course_rows = records("courses", "คีย์รายวิชา")
+    for key, row in course_rows.items():
+        courses[key] = Course(key, _value(row, "รายวิชา"), _value(row, "หมวดวิชา"),
+                              _integer(row, "ทฤษฎี (ชม./สัปดาห์)", "courses", issues),
+                              _integer(row, "ปฏิบัติ (ชม./สัปดาห์)", "courses", issues))
+    room_rows = records("rooms", "รหัสห้อง")
+    for key, row in room_rows.items():
+        rooms[key] = Room(key, _value(row, "ชื่อห้องหรือพื้นที่"), _value(row, "ประเภทห้อง"),
+                          _integer(row, "ความจุ (คน)", "rooms", issues))
+    group_rows = records("student_groups", "รหัสกลุ่มเรียน")
+    for key, row in group_rows.items():
+        groups[key] = Group(key, _value(row, "สาขาวิชา"), _integer(row, "ชั้นปี ปวช.", "student_groups", issues),
+                            _integer(row, "จำนวนผู้เรียน (คน)", "student_groups", issues),
+                            _value(row, "แผ่นงานแผนการเรียน"), _value(row, "รหัสพื้นที่กิจกรรม"))
+    teacher_rows = records("teachers", "รหัสครู")
+    for key, row in teacher_rows.items():
+        teachers[key] = Teacher(key, _value(row, "ชื่อ–นามสกุลครู (สมมติ)"), _value(row, "แผนกวิชา"))
+
+    room_choices = defaultdict(list)
+    for row in tables.get("course_rooms", []):
+        course, room = _value(row, "คีย์รายวิชา"), _value(row, "รหัสห้อง")
+        if course not in courses:
+            issues.append(Issue("error", "course_rooms", row.get("_row", 1), f"ไม่พบรายวิชา {course}"))
+        if room not in rooms:
+            issues.append(Issue("error", "course_rooms", row.get("_row", 1), f"ไม่พบห้อง {room}"))
+        if room and room not in room_choices[course]:
+            room_choices[course].append(room)
+
+    teacher_choices = defaultdict(list)
+    for row in tables.get("teacher_courses", []):
+        teacher, course = _value(row, "รหัสครู"), _value(row, "คีย์รายวิชา")
+        if teacher not in teachers:
+            issues.append(Issue("error", "teacher_courses", row.get("_row", 1), f"ไม่พบครูรหัส {teacher}"))
+        if course not in courses:
+            issues.append(Issue("error", "teacher_courses", row.get("_row", 1), f"ไม่พบรายวิชา {course}"))
+        if teacher and teacher not in teacher_choices[(course, _value(row, "แผนที่สอนได้"))]:
+            teacher_choices[(course, _value(row, "แผนที่สอนได้"))].append(teacher)
+
+    sections: dict[str, Section] = {}
+    blocks: dict[str, Block] = {}
+    group_hours = defaultdict(int)
+    group_activity = set()
+    study_rows = tables.get("study_plans", [])
+    plans = {_value(row, "แผ่นงานแผนการเรียน") for row in study_rows}
+    for group_id, group in groups.items():
+        if group.plan not in plans:
+            issues.append(Issue("error", "student_groups", group_rows[group_id].get("_row", 1), f"ไม่พบแผนการเรียน {group.plan}"))
+
+    for row in study_rows:
+        plan = _value(row, "แผ่นงานแผนการเรียน")
+        course_key = _value(row, "คีย์รายวิชา")
+        row_num = row.get("_row", 1)
+        if course_key not in courses:
+            issues.append(Issue("error", "study_plans", row_num, f"ไม่พบรายวิชารหัส {course_key}"))
+            continue
+        theory = _integer(row, "ทฤษฎี (ชม./สัปดาห์)", "study_plans", issues, row_number=row_num)
+        practice = _integer(row, "ปฏิบัติ (ชม./สัปดาห์)", "study_plans", issues, row_number=row_num)
+        hours = theory + practice
+        for group_id, group in groups.items():
+            if group.plan != plan or not hours:
+                continue
+            section_id = f"{group_id}-{course_key}"
+            if section_id in sections:
+                issues.append(Issue("error", "study_plans", row_num, f"กลุ่ม {group_id} มีรายวิชา {course_key} ซ้ำในแผน"))
+                continue
+            course = courses[course_key]
+            is_activity = course.category == "กิจกรรมเสริมหลักสูตร"
+            if hours > 8:
+                issues.append(Issue("error", "study_plans", row_num, f"วิชา {course.name} มี {hours} ชม./สัปดาห์ เกินที่ระบบรองรับ (สูงสุด 8)"))
+                continue
+            if is_activity and hours != 2:
+                issues.append(Issue("error", "study_plans", row_num, f"วิชากิจกรรม {course.name} ต้องมี 2 ชม./สัปดาห์"))
+            group_hours[group_id] += hours
+            if is_activity:
+                group_activity.add(group_id)
+            allowed_teachers = []
+            for (key, taught_plans), ids in teacher_choices.items():
+                if key == course_key and (not taught_plans or plan in _csv_list(taught_plans)):
+                    allowed_teachers.extend(ids)
+            allowed_teachers = tuple(dict.fromkeys(allowed_teachers))
+            if not allowed_teachers:
+                issues.append(Issue("error", "study_plans", row_num, f"วิชา {course.name} ในแผน {plan} ไม่มีครูที่สอนได้"))
+            allowed_rooms = [rid for rid in room_choices.get(course_key, []) if rid in rooms and rooms[rid].capacity >= group.size]
+            if not allowed_rooms:
+                issues.append(Issue("error", "study_plans", row_num, f"วิชา {course.name} ไม่มีห้องที่รองรับผู้เรียน {group.size} คน"))
+            if is_activity and group.activity_room in allowed_rooms:
+                allowed_rooms = [group.activity_room]
+            elif is_activity:
+                issues.append(Issue("warning", "study_plans", row_num, f"พื้นที่กิจกรรมของกลุ่ม {group_id} ใช้ไม่ได้กับวิชา {course.name} จึงเลือกห้องอื่นที่รองรับแทน"))
+            locked = None
+            lock_rows = [lock for lock in tables.get("teacher_locks", [])
+                         if _value(lock, "รหัสกลุ่มเรียน") == group_id and _value(lock, "คีย์รายวิชา") == course_key]
+            if len(lock_rows) > 1:
+                issues.append(Issue("error", "teacher_locks", lock_rows[1].get("_row", 1), f"ล็อกครูของกลุ่ม {group_id} วิชา {course_key} ซ้ำ"))
+            if lock_rows:
+                lock = lock_rows[0]
+                locked = _value(lock, "รหัสครู")
+                if locked not in teachers:
+                    issues.append(Issue("error", "teacher_locks", lock.get("_row", 1), f"ไม่พบครูรหัส {locked}"))
+                    locked = None
+                else:
+                    plan_qualified = any(key == course_key and teacher_id == locked and
+                                         (not taught_plan or plan in _csv_list(taught_plan))
+                                         for (key, taught_plan), ids in teacher_choices.items() for teacher_id in ids)
+                    if not plan_qualified:
+                        issues.append(Issue("warning", "teacher_locks", lock.get("_row", 1), f"ครูที่ล็อกไว้ไม่อยู่ในรายชื่อผู้สอนวิชา {course_key} ของแผน {plan} แต่ระบบจะล็อกตามที่ระบุ"))
+                    else:
+                        allowed_teachers = (locked,)
+            sections[section_id] = Section(section_id, group_id, course_key, hours, is_activity,
+                                           allowed_teachers, tuple(allowed_rooms), locked)
+            if hours <= 8:
+                try:
+                    for index, length in enumerate(split_hours(hours), 1):
+                        block_id = f"{section_id}-{index}"
+                        blocks[block_id] = Block(block_id, section_id, length, index)
+                except ValueError:
+                    pass
+
+    for group_id, total in group_hours.items():
+        limit = 38 if group_id in group_activity else 40
+        if total > limit:
+            issues.append(Issue("error", "study_plans", group_rows[group_id].get("_row", 1),
+                                f"กลุ่ม {group_id} มีชั่วโมงเรียน {total} ชม. แต่มีช่องเรียนได้ {limit} ชม."))
+
+    lock_table = tables.get("teacher_locks", [])
+    for row in lock_table:
+        group_id, course_key = _value(row, "รหัสกลุ่มเรียน"), _value(row, "คีย์รายวิชา")
+        if group_id not in groups:
+            issues.append(Issue("error", "teacher_locks", row.get("_row", 1), f"ไม่พบกลุ่มเรียน {group_id}"))
+        elif course_key not in courses or f"{group_id}-{course_key}" not in sections:
+            issues.append(Issue("error", "teacher_locks", row.get("_row", 1), f"วิชา {course_key} ไม่อยู่ในแผนของกลุ่ม {group_id}"))
+
+    forced_load = defaultdict(int)
+    for section in sections.values():
+        if section.locked_teacher:
+            forced_load[section.locked_teacher] += section.hours
+        elif len(section.teachers) == 1:
+            forced_load[section.teachers[0]] += section.hours
+    for teacher_id, hours in forced_load.items():
+        if hours > 40:
+            issues.append(Issue("error", "teacher_courses", 1, f"ครูรหัส {teacher_id} มีชั่วโมงที่ต้องสอน {hours} ชม. เกิน 40 ชม./สัปดาห์"))
+
+    for department in {teacher.department for teacher in teachers.values()}:
+        activity_sections = [section for section in sections.values() if section.is_activity and groups[section.group_id].major == department]
+        eligible = {teacher_id for section in activity_sections for teacher_id in section.teachers
+                    if teacher_id in teachers and teachers[teacher_id].department == department}
+        if len(activity_sections) > len(eligible):
+            issues.append(Issue("error", "teacher_courses", 1, f"แผนก {department} ต้องใช้ครูคุมกิจกรรม {len(activity_sections)} คน แต่มีครูที่สอนได้ {len(eligible)} คน"))
+
+    settings = { _value(row, "key"): _value(row, "value") for row in tables.get("settings", []) }
+    study_first = next(iter(study_rows), {})
+    semesters = {_value(row, "ภาคเรียน") for row in study_rows if _value(row, "ภาคเรียน")}
+    years = {_value(row, "ปีการศึกษา") for row in study_rows if _value(row, "ปีการศึกษา")}
+    if len(semesters) > 1:
+        issues.append(Issue("warning", "study_plans", 2, "ข้อมูลมีหลายภาคเรียน หัวรายงานจะใช้ค่าจากแถวแรก"))
+    if len(years) > 1:
+        issues.append(Issue("warning", "study_plans", 2, "ข้อมูลมีหลายปีการศึกษา หัวรายงานจะใช้ค่าจากแถวแรก"))
+
+    summary = {"groups": len(groups), "teachers": len(teachers), "rooms": len(rooms), "courses": len(courses),
+               "sections": len(sections), "total_hours": sum(section.hours for section in sections.values()),
+               "locks": len(lock_table)}
+    if any(issue.level == "error" for issue in issues):
+        return None, issues, summary
+    dataset = Dataset(settings.get("college_name") or "วิทยาลัย", _value(study_first, "ภาคเรียน"),
+                      _value(study_first, "ปีการศึกษา"), courses, rooms, groups, teachers, sections, blocks)
+    return dataset, issues, summary
+
