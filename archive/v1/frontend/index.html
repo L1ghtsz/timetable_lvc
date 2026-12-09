@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ระบบจัดตารางสอนอัตโนมัติ</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">ข้ามไปยังเนื้อหาหลัก</a>
+
+  <header class="app-bar">
+    <div class="container app-bar-inner">
+      <div class="brand">
+        <svg class="brand-icon" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect x="3" y="4" width="18" height="17" rx="2.5" fill="none" stroke="#1D4ED8" stroke-width="1.8"/>
+          <path d="M3 9h18M8 2.5v3M16 2.5v3M7.5 13h2M11 13h2M14.5 13h2M7.5 17h2M11 17h2" stroke="#1D4ED8" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <h1>ระบบจัดตารางสอนอัตโนมัติ</h1>
+          <p class="app-subtitle">จัดตารางเรียน-ตารางสอนไม่ชนกันจากไฟล์ Excel</p>
+        </div>
+      </div>
+      <div class="app-bar-right">
+        <p id="mock-badge" class="badge" hidden>โหมดทดสอบ: ใช้ข้อมูลตัวอย่าง</p>
+        <p id="school-badge" class="badge badge-school" hidden></p>
+        <button type="button" id="btn-restart" class="btn btn-ghost" hidden>เริ่มใหม่</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="container stepper-nav" aria-label="ขั้นตอนการใช้งาน">
+    <p id="step-compact" class="step-compact"></p>
+    <ol class="stepper" id="stepper">
+      <li class="step-item" data-step="1"><span class="step-dot" aria-hidden="true">1</span><span class="step-label step-label-full">ดาวน์โหลดแม่แบบ</span><span class="step-label step-label-short">1. แม่แบบ</span></li>
+      <li class="step-item" data-step="2"><span class="step-dot" aria-hidden="true">2</span><span class="step-label step-label-full">อัปโหลดไฟล์</span><span class="step-label step-label-short">2. อัปโหลด</span></li>
+      <li class="step-item" data-step="3"><span class="step-dot" aria-hidden="true">3</span><span class="step-label step-label-full">ตรวจข้อมูล</span><span class="step-label step-label-short">3. ตรวจข้อมูล</span></li>
+      <li class="step-item" data-step="4"><span class="step-dot" aria-hidden="true">4</span><span class="step-label step-label-full">จัดตาราง</span><span class="step-label step-label-short">4. จัดตาราง</span></li>
+      <li class="step-item" data-step="5"><span class="step-dot" aria-hidden="true">5</span><span class="step-label step-label-full">ดูตัวอย่าง</span><span class="step-label step-label-short">5. ดูตาราง</span></li>
+      <li class="step-item" data-step="6"><span class="step-dot" aria-hidden="true">6</span><span class="step-label step-label-full">ดาวน์โหลด PDF</span><span class="step-label step-label-short">6. พิมพ์ PDF</span></li>
+    </ol>
+  </nav>
+
+  <main id="main" class="container" tabindex="-1">
+
+    <!-- Access-code gate: shown only when the server answers 401 -->
+    <div id="access-gate" class="gate" hidden>
+      <form id="access-form" class="gate-card" aria-labelledby="access-title">
+        <h2 id="access-title">ใส่รหัสเข้าใช้งาน</h2>
+        <p class="hint">ระบบนี้ต้องใช้รหัสเข้าใช้งาน กรุณาติดต่อผู้ดูแลเพื่อขอรหัส</p>
+        <div class="field">
+          <label for="access-code">รหัสเข้าใช้งาน</label>
+          <input id="access-code" name="access-code" type="password" autocomplete="off" required>
+        </div>
+        <p id="access-msg" class="msg" role="status" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block">เข้าใช้งาน</button>
+      </form>
+    </div>
+
+    <div class="steps">
+
+      <!-- Step 1: template -->
+      <section class="card" aria-labelledby="h-template">
+        <h2 id="h-template"><span class="step-no" aria-hidden="true">1</span> ดาวน์โหลดแม่แบบ</h2>
+        <p>ดาวน์โหลดไฟล์แม่แบบ Excel แล้วกรอกข้อมูลโรงเรียนให้ครบทั้ง 7 ชีต</p>
+        <a id="btn-template" class="btn btn-secondary" href="api/template" download>ดาวน์โหลดแม่แบบ .xlsx</a>
+      </section>
+
+      <!-- Step 2: upload -->
+      <section class="card" aria-labelledby="h-upload">
+        <h2 id="h-upload"><span class="step-no" aria-hidden="true">2</span> อัปโหลดไฟล์ .xlsx</h2>
+        <div id="dropzone" class="dropzone">
+          <p class="dropzone-text">ลากไฟล์ .xlsx มาวางที่นี่ หรือ</p>
+          <button type="button" id="btn-pick" class="btn btn-secondary">เลือกไฟล์จากเครื่อง</button>
+          <input id="file-input" class="sr-only" type="file" accept=".xlsx" aria-label="เลือกไฟล์ Excel (.xlsx)" tabindex="-1">
+          <p class="hint">รองรับเฉพาะไฟล์ .xlsx ขนาดไม่เกิน 5 MB</p>
+        </div>
+        <p id="file-name" class="file-name" hidden></p>
+        <p id="upload-msg" class="msg" role="status" hidden></p>
+      </section>
+
+      <!-- Step 3: validation -->
+      <section id="step-validate" class="card" aria-labelledby="h-validate" hidden>
+        <h2 id="h-validate"><span class="step-no" aria-hidden="true">3</span> ตรวจข้อมูล</h2>
+        <dl id="summary" class="summary"></dl>
+        <div id="issues"></div>
+      </section>
+
+      <!-- Step 4: solve -->
+      <section id="step-solve" class="card" aria-labelledby="h-solve" hidden>
+        <h2 id="h-solve"><span class="step-no" aria-hidden="true">4</span> จัดตาราง</h2>
+        <p id="solve-hint" class="hint"></p>
+        <button type="button" id="btn-solve" class="btn btn-primary" disabled>จัดตารางสอน</button>
+        <div id="solve-progress" class="progress" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="progress-text"></span>
+        </div>
+        <p id="solve-msg" class="msg" role="status" hidden></p>
+        <div id="solve-issues"></div>
+      </section>
+
+      <!-- Step 5: preview -->
+      <section id="step-preview" class="card" aria-labelledby="h-preview" hidden>
+        <h2 id="h-preview" tabindex="-1"><span class="step-no" aria-hidden="true">5</span> ดูตัวอย่างตารางสอน</h2>
+        <div class="tabs" role="tablist" aria-label="ประเภทของตาราง">
+          <button type="button" role="tab" id="tab-class" aria-selected="true" aria-controls="panel" tabindex="0">รายห้อง</button>
+          <button type="button" role="tab" id="tab-teacher" aria-selected="false" aria-controls="panel" tabindex="-1">รายครู</button>
+        </div>
+        <div id="panel" role="tabpanel" aria-labelledby="tab-class">
+          <div class="field picker">
+            <label id="picker-label" for="picker">เลือกห้องเรียน</label>
+            <select id="picker"></select>
+          </div>
+          <p class="scroll-hint">เลื่อนตารางซ้าย–ขวาเพื่อดูทุกคาบ ⇄</p>
+          <div id="grid-wrap" class="timetable-wrap" tabindex="0" role="region" aria-label="ตารางสอน เลื่อนแนวนอนได้"></div>
+          <p class="legend"><span class="swatch swatch-break" aria-hidden="true"></span> ช่วงพักและพักเที่ยง ไม่มีการสอน</p>
+        </div>
+      </section>
+
+      <!-- Step 6: download -->
+      <section id="step-download" class="card" aria-labelledby="h-download" hidden>
+        <h2 id="h-download"><span class="step-no" aria-hidden="true">6</span> ดาวน์โหลด PDF</h2>
+        <div class="btn-row">
+          <button type="button" id="btn-pdf-all" class="btn btn-primary">ดาวน์โหลด PDF ทั้งหมด</button>
+          <button type="button" id="btn-pdf-current" class="btn btn-secondary">ดาวน์โหลด PDF ที่เลือก</button>
+        </div>
+        <p id="pdf-msg" class="msg" role="status" hidden></p>
+      </section>
+
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="mock/mock-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

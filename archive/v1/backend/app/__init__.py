@@ -1,0 +1,1 @@
+"""Automatic teaching timetable backend."""
