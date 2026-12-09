@@ -132,8 +132,35 @@ def test_invalid_tables_input_exits_with_error_code(tmp_path):
     result = _run("validate", "--tables", path, "--out", tmp_path / "job")
 
     assert result.returncode == 1
-    assert "ValueError" in result.stderr
+    assert "tables.json ต้องเป็นออบเจกต์" in result.stderr
     assert _run("validate").returncode == 2
+
+
+def test_unknown_table_key_is_rejected_by_validate_and_export(tmp_path):
+    source = tmp_path / "typo.json"
+    source.write_text(json.dumps({"coursez": [{"lost": "data"}]}), encoding="utf-8")
+
+    validate = _run("validate", "--tables", source, "--out", tmp_path / "job")
+    export = _run("export", "--tables", source, "--out", tmp_path / "export.xlsx")
+
+    assert validate.returncode == export.returncode == 1
+    assert "ชื่อตารางไม่ถูกต้อง" in validate.stderr
+    assert "ชื่อตารางไม่ถูกต้อง" in export.stderr
+
+
+def test_blank_settings_key_is_rejected_on_settings_row(tmp_path):
+    tables = {table: [] for table in SHEETS}
+    tables["settings"] = [{"key": "", "value": "value"}]
+    source, job = tmp_path / "tables.json", tmp_path / "job"
+    source.write_text(json.dumps(tables), encoding="utf-8")
+
+    result = _run("validate", "--tables", source, "--out", job)
+
+    assert result.returncode == 0
+    errors = json.loads((job / "validation.json").read_text(encoding="utf-8"))["errors"]
+    assert len(errors) == 1
+    assert errors[0]["table"] == "settings" and errors[0]["row"] == 2
+    assert "กรุณากรอก key" in errors[0]["message"]
 
 
 def test_upload_issue_row_preserves_blank_excel_rows(tmp_path):

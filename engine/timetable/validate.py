@@ -343,7 +343,7 @@ def build_dataset(tables: dict[str, list[dict]]) -> tuple[Dataset | None, list[I
             issues.append(Issue("error", "study_plans", row_num,
                                 f"แผนก {department} ต้องใช้ครูคุมกิจกรรม {len(activity_sections)} คน แต่มีครูที่สอนได้ {len(eligible)} คน"))
 
-    settings = { _value(row, "key"): _value(row, "value") for row in tables.get("settings", []) }
+    settings = {key: _value(row, "value") for key, row in records("settings", "key").items()}
     study_first = next(iter(study_rows), {})
     semesters = {_value(row, "ภาคเรียน") for row in study_rows if _value(row, "ภาคเรียน")}
     years = {_value(row, "ปีการศึกษา") for row in study_rows if _value(row, "ปีการศึกษา")}

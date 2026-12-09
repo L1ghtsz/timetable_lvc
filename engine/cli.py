@@ -13,6 +13,18 @@ from engine.timetable.template import SHEETS, write_template
 from engine.timetable.validate import build_dataset, table_schema
 
 
+class InputError(ValueError):
+    pass
+
+
+def _check_tables(tables):
+    if not isinstance(tables, dict):
+        raise InputError("tables.json ต้องเป็นออบเจกต์")
+    unknown = sorted(set(tables) - set(SHEETS))
+    if unknown:
+        raise InputError(f"ชื่อตารางไม่ถูกต้อง: {', '.join(unknown)}")
+
+
 def _write(path: Path, value):
     temp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
@@ -53,8 +65,7 @@ def _validation(tables, issues):
 
 
 def _normalize_tables(tables):
-    if not isinstance(tables, dict):
-        raise ValueError("tables.json ต้องเป็นออบเจกต์")
+    _check_tables(tables)
     rows_for_validation = {}
     payload = {}
     for table in SHEETS:
@@ -165,6 +176,7 @@ def main(argv=None) -> int:
             return 0
         if args.command == "export":
             tables = json.loads(Path(args.tables).read_text(encoding="utf-8"))
+            _check_tables(tables)
             write_template(args.out, tables)
             print("ส่งออกข้อมูลเป็น Excel แล้ว")
             return 0
@@ -173,6 +185,9 @@ def main(argv=None) -> int:
             return 0
     except SystemExit as error:
         return int(error.code or 0)
+    except InputError as error:
+        print(f"ทำรายการไม่สำเร็จ: {error}", file=sys.stderr)
+        return 1
     except Exception as error:
         print(f"ทำรายการไม่สำเร็จ ({type(error).__name__}) กรุณาตรวจสอบไฟล์และข้อมูลที่ระบุ", file=sys.stderr)
         return 1
