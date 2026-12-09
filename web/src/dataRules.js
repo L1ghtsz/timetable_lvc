@@ -22,6 +22,33 @@ export const TABLE_LABELS = {
   settings: 'ตั้งค่า',
 };
 
+export const TABLE_FILTERS = {
+  student_groups: [
+    { key: 'dept', label: 'แผนก', type: 'distinct', column: 'สาขาวิชา' },
+    { key: 'level', label: 'ระดับชั้น', type: 'level', column: 'ชั้นปี ปวช.' },
+  ],
+  teachers: [{ key: 'dept', label: 'แผนก', type: 'distinct', column: 'แผนกวิชา' }],
+  rooms: [
+    {
+      key: 'roomkind', label: 'ลักษณะห้อง', type: 'room-kind', column: 'ประเภทห้อง', options: [
+        { value: 'ทฤษฎี', values: ['ทั่วไป', 'ห้องเรียนทฤษฎี', 'ห้องทฤษฎี'] },
+        { value: 'ปฏิบัติ', values: ['ห้องปฏิบัติการ', 'โรงฝึกงาน', 'ห้องคอมพิวเตอร์', 'ลานฝึก'] },
+        { value: 'กิจกรรม', values: ['พื้นที่กิจกรรม', 'ลานกิจกรรม', 'สนามกิจกรรม', 'ห้องอเนกประสงค์'] },
+        { value: 'อื่น ๆ' },
+      ],
+    },
+    { key: 'roomtype', label: 'ประเภทห้อง', type: 'distinct', column: 'ประเภทห้อง' },
+  ],
+  courses: [
+    { key: 'category', label: 'หมวดวิชา', type: 'distinct', column: 'หมวดวิชา' },
+    {
+      key: 'coursekind', label: 'ลักษณะวิชา', type: 'course-kind',
+      theoryColumn: 'ทฤษฎี (ชม./สัปดาห์)', practiceColumn: 'ปฏิบัติ (ชม./สัปดาห์)',
+      options: ['มีทฤษฎี', 'มีปฏิบัติ', 'ทฤษฎีอย่างเดียว', 'ปฏิบัติอย่างเดียว'],
+    },
+  ],
+};
+
 export function tableLabel(table, schema) {
   return schema?.[table]?.label || TABLE_LABELS[table] || table;
 }

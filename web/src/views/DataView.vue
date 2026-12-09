@@ -6,7 +6,7 @@ import {
   getDataSchema, getJobData, saveJobTable, createEmptyJob, exportJobExcel, startSolve,
 } from '../api.js';
 import { goTo } from '../nav.js';
-import { TABLE_ORDER, tableLabel, findReferences, rowSummary } from '../dataRules.js';
+import { TABLE_ORDER, TABLE_FILTERS, tableLabel, findReferences, rowSummary } from '../dataRules.js';
 import IssueList from '../components/IssueList.vue';
 import DataRowDialog from '../components/DataRowDialog.vue';
 import DataDeleteDialog from '../components/DataDeleteDialog.vue';
@@ -30,7 +30,6 @@ const validTab = (tab) => TABLE_ORDER.includes(tab) || tab === RULES_TAB;
 const rowIndexFromQuery = (row) => typeof row === 'string' && /^\d+$/.test(row) ? Number(row) : -1;
 const activeTab = ref(validTab(route.query.table) ? String(route.query.table) : TABLE_ORDER[0]);
 const search = ref('');
-const categoryFilter = ref('');
 const onlyProblems = ref(false);
 const requestedRow = rowIndexFromQuery(route.query.row);
 const page = ref(requestedRow >= 0 ? Math.floor(requestedRow / PAGE_SIZE) + 1 : 1);
@@ -87,41 +86,66 @@ const currentRows = computed(() => (activeTab.value === RULES_TAB ? [] : tables.
 const currentBucket = computed(() => issuesByTable.value[activeTab.value] || { errors: 0, warnings: 0, tableIssues: [], byRow: {} });
 const problemRowCount = computed(() => Object.keys(currentBucket.value.byRow).length);
 
-// Pick the first enum column (or primary category column like แผนกวิชา/สาขาวิชา) for the table filter dropdown.
-const filterColumn = computed(() => {
-  const cols = currentSchema.value?.columns || [];
-  return (
-    cols.find((c) => c.type === 'enum') ||
-    cols.find((c) => /(แผนก|ประเภท|หมวด|สาขา)/.test(c.name)) ||
-    null
-  );
-});
+const activeFilterDefs = computed(() => TABLE_FILTERS[activeTab.value] || []);
 
-const filterOptions = computed(() => {
-  const col = filterColumn.value;
-  if (!col) return [];
-  const vals = new Set(Array.isArray(col.options) ? col.options : []);
-  for (const r of currentRows.value) {
-    const v = String(r?.[col.name] ?? '').trim();
-    if (v) vals.add(v);
+function roomKind(def, value) {
+  return def.options.find((option) => option.values?.includes(value))?.value || 'อื่น ๆ';
+}
+
+function filterMatches(row, def, value) {
+  if (def.type === 'room-kind') return roomKind(def, String(row?.[def.column] ?? '').trim()) === value;
+  if (def.type === 'course-kind') {
+    const theory = Number(row?.[def.theoryColumn]) || 0;
+    const practice = Number(row?.[def.practiceColumn]) || 0;
+    if (value === 'มีทฤษฎี') return theory > 0;
+    if (value === 'มีปฏิบัติ') return practice > 0;
+    if (value === 'ทฤษฎีอย่างเดียว') return theory > 0 && practice === 0;
+    if (value === 'ปฏิบัติอย่างเดียว') return practice > 0 && theory === 0;
+    return false;
   }
-  return [...vals];
-});
+  return String(row?.[def.column] ?? '').trim() === value;
+}
 
-const isFiltered = computed(() => Boolean(search.value.trim() || categoryFilter.value || onlyProblems.value));
+function optionsForFilter(def) {
+  if (def.type === 'distinct' || def.type === 'level') {
+    const counts = new Map();
+    for (const row of currentRows.value) {
+      const value = String(row?.[def.column] ?? '').trim();
+      if (value) counts.set(value, (counts.get(value) || 0) + 1);
+    }
+    return [...counts].sort(([a], [b]) => def.type === 'level' ? Number(a) - Number(b) : a.localeCompare(b, 'th'))
+      .map(([value, count]) => ({ value, label: def.type === 'level' ? `ปวช.${value}` : value, count }));
+  }
+  const values = def.type === 'room-kind' ? def.options.map((option) => option.value) : def.options;
+  return values.map((value) => ({
+    value,
+    label: value,
+    count: currentRows.value.filter((row) => filterMatches(row, def, value)).length,
+  }));
+}
+
+const filterControls = computed(() => activeFilterDefs.value.map((def) => ({ ...def, options: optionsForFilter(def) })));
+
+function filterValue(def) {
+  const value = route.query[`f_${def.key}`];
+  return typeof value === 'string' && optionsForFilter(def).some((option) => option.value === value) ? value : '';
+}
+
+const selectedFilters = computed(() => activeFilterDefs.value
+  .map((def) => ({ def, value: filterValue(def) }))
+  .filter((filter) => filter.value));
+const isFiltered = computed(() => Boolean(search.value.trim() || selectedFilters.value.length || onlyProblems.value));
 
 const filteredRows = computed(() => {
   const q = search.value.trim().toLowerCase();
   const cols = currentSchema.value?.columns || [];
   const byRow = currentBucket.value.byRow;
-  const fCol = filterColumn.value?.name || '';
-  const fVal = categoryFilter.value;
   const out = [];
   currentRows.value.forEach((row, index) => {
     const rowNum = index + 2;
     const rowIssues = byRow[rowNum] || [];
     if (onlyProblems.value && rowIssues.length === 0) return;
-    if (fVal && fCol && String(row?.[fCol] ?? '').trim() !== fVal) return;
+    if (selectedFilters.value.some(({ def, value }) => !filterMatches(row, def, value))) return;
     if (q) {
       const hay = cols.map((c) => String(row?.[c.name] ?? '')).join(' ').toLowerCase();
       if (!hay.includes(q)) return;
@@ -148,7 +172,10 @@ const pageRangeText = computed(() => {
 
 const focusRow = computed(() => rowIndexFromQuery(route.query.row));
 
-watch([search, categoryFilter, onlyProblems], () => {
+watch([search, onlyProblems], () => {
+  page.value = 1;
+});
+watch(() => Object.entries(route.query).filter(([key]) => key.startsWith('f_')).sort(([a], [b]) => a.localeCompare(b)), () => {
   page.value = 1;
 });
 watch(totalPages, (tp) => {
@@ -210,20 +237,32 @@ function selectTab(tab, updateRoute = true, targetPage = 1) {
   if (!validTab(tab)) return;
   activeTab.value = tab;
   search.value = '';
-  categoryFilter.value = '';
   onlyProblems.value = false;
   page.value = targetPage;
   if (updateRoute && route.query.table !== tab) {
     const query = { ...route.query };
     delete query.row;
+    for (const key of Object.keys(query)) if (key.startsWith('f_')) delete query[key];
     router.replace({ query: { ...query, table: tab } });
   }
 }
 
+function setFilter(key, value) {
+  const def = activeFilterDefs.value.find((filter) => filter.key === key);
+  if (!def) return;
+  const query = { ...route.query };
+  delete query[`f_${key}`];
+  if (value && optionsForFilter(def).some((option) => option.value === value)) query[`f_${key}`] = value;
+  page.value = 1;
+  router.replace({ query });
+}
+
 function clearFilters() {
   search.value = '';
-  categoryFilter.value = '';
   onlyProblems.value = false;
+  const query = { ...route.query };
+  for (const key of Object.keys(query)) if (key.startsWith('f_')) delete query[key];
+  if (Object.keys(query).length !== Object.keys(route.query).length) router.replace({ query });
 }
 
 function openAdd() {
@@ -605,15 +644,27 @@ watch(
               </div>
 
               <select
-                v-if="filterColumn && filterOptions.length"
-                v-model="categoryFilter"
-                data-testid="table-filter"
-                aria-label="กรองข้อมูล"
+                v-for="filter in filterControls"
+                :key="filter.key"
+                :data-testid="`filter-${filter.key}`"
+                :aria-label="filter.label"
+                :value="filterValue(filter)"
                 class="min-h-[44px] w-full rounded-ctrl border border-border bg-bg-page px-3 py-2 text-sm text-text-primary focus:border-primary focus:bg-bg-surface focus:outline-none sm:min-h-[38px] sm:w-auto"
+                @change="setFilter(filter.key, $event.target.value)"
               >
-                <option value="">กรอง: ทั้งหมด</option>
-                <option v-for="opt in filterOptions" :key="opt" :value="opt">{{ opt }}</option>
+                <option value="">ทั้งหมด</option>
+                <option v-for="option in filter.options" :key="option.value" :value="option.value">{{ option.label }} ({{ option.count }})</option>
               </select>
+
+              <button
+                v-if="isFiltered"
+                type="button"
+                data-testid="clear-table-filters"
+                class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-bg-subtle sm:min-h-[38px]"
+                @click="clearFilters"
+              >
+                ล้างตัวกรอง
+              </button>
 
               <button
                 v-if="problemRowCount > 0"

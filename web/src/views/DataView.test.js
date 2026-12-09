@@ -319,7 +319,7 @@ describe('DataView', () => {
     w.unmount();
   });
 
-  it('filters by category dropdown and paginates 20 rows per page preserving Excel row numbers', async () => {
+  it('filters by room type and paginates 20 rows per page preserving Excel row numbers', async () => {
     vi.stubGlobal('localStorage', memoryStorage());
     const bigData = structuredClone(mockData);
     bigData.tables.rooms = Array.from({ length: 25 }, (_, i) => ({
@@ -349,7 +349,7 @@ describe('DataView', () => {
     expect(w.find('[data-testid="data-row-22"]').exists()).toBe(true);
 
     // Filter by category resets to page 1
-    await w.get('[data-testid="table-filter"]').setValue('โรงฝึกงาน');
+    await w.get('[data-testid="filter-roomtype"]').setValue('โรงฝึกงาน');
     await flushPromises();
     expect(w.get('[data-testid="table-pagination"]').text()).toContain('แสดง 1–12 จาก 12 รายการ (ทั้งหมด 25)');
     expect(w.get('[data-testid="table-pagination"]').text()).toContain('หน้า 1 จาก 1');
@@ -519,6 +519,154 @@ describe('DataView', () => {
     expect(w.get('[data-testid="tab-student_groups"]').attributes('aria-selected')).toBe('true');
     expect(w.get('[data-testid="data-row-2"]').classes().join(' ')).not.toContain('ring-warning');
     expect(w.get('[data-testid="table-pagination"]').text()).toContain('หน้า 1 จาก');
+    w.unmount();
+  });
+
+  it('combines group department and level filters, shows option counts, clears them, and keeps the URL in sync', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('fetch', makeDataFetch());
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    await w.get('[data-testid="filter-dept"]').setValue('ช่างยนต์');
+    await flushPromises();
+    await w.get('[data-testid="filter-level"]').setValue('1');
+    await flushPromises();
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('แสดง 1–1 จาก 1 รายการ');
+    expect(w.get('[data-testid="data-row-2"]').text()).toContain('682010101');
+    expect(router.currentRoute.value.query.f_dept).toBe('ช่างยนต์');
+    expect(router.currentRoute.value.query.f_level).toBe('1');
+    expect(w.get('[data-testid="filter-dept"] option[value="ช่างยนต์"]').text()).toContain('(1)');
+
+    await w.get('[data-testid="clear-table-filters"]').trigger('click');
+    await flushPromises();
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('จาก 3 รายการ');
+    expect(router.currentRoute.value.query.f_dept).toBeUndefined();
+    expect(router.currentRoute.value.query.f_level).toBeUndefined();
+    w.unmount();
+  });
+
+  it('filters teachers by department', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('fetch', makeDataFetch());
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+    await w.get('[data-testid="tab-teachers"]').trigger('click');
+    await w.get('[data-testid="filter-dept"]').setValue('ช่างยนต์');
+    await flushPromises();
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('จาก 1 รายการ');
+    expect(w.get('[data-testid="data-row-2"]').text()).toContain('T001');
+    w.unmount();
+  });
+
+  it('groups room kinds and puts unrecognized or empty types in other', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const roomTypes = ['ทั่วไป', 'ห้องปฏิบัติการ', 'โรงฝึกงาน', 'ห้องคอมพิวเตอร์', 'ลานฝึก', 'ประเภทใหม่', ''];
+    const data = structuredClone(mockData);
+    data.tables.rooms = roomTypes.map((type, i) => ({
+      'รหัสห้อง': `R${i + 1}`, 'ชื่อห้องหรือพื้นที่': `ห้อง ${i + 1}`, 'ประเภทห้อง': type, 'ความจุ (คน)': '30',
+    }));
+    vi.stubGlobal('fetch', makeDataFetch(data));
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data?table=rooms');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    await w.get('[data-testid="filter-roomkind"]').setValue('ปฏิบัติ');
+    await flushPromises();
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('จาก 4 รายการ');
+    await w.get('[data-testid="filter-roomkind"]').setValue('อื่น ๆ');
+    await flushPromises();
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('จาก 2 รายการ');
+    expect(w.get('[data-testid="filter-roomkind"] option[value="อื่น ๆ"]').text()).toContain('(2)');
+    w.unmount();
+  });
+
+  it('filters course kinds using both hour columns and treats blank hours as zero', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const data = structuredClone(mockData);
+    data.tables.courses = [
+      { ...mockData.tables.courses[0], 'คีย์รายวิชา': 'BOTH', 'ทฤษฎี (ชม./สัปดาห์)': '2', 'ปฏิบัติ (ชม./สัปดาห์)': '2' },
+      { ...mockData.tables.courses[0], 'คีย์รายวิชา': 'PRACTICE', 'ทฤษฎี (ชม./สัปดาห์)': '', 'ปฏิบัติ (ชม./สัปดาห์)': '2' },
+      { ...mockData.tables.courses[0], 'คีย์รายวิชา': 'THEORY', 'ทฤษฎี (ชม./สัปดาห์)': '2', 'ปฏิบัติ (ชม./สัปดาห์)': '' },
+      { ...mockData.tables.courses[0], 'คีย์รายวิชา': 'EMPTY', 'ทฤษฎี (ชม./สัปดาห์)': '', 'ปฏิบัติ (ชม./สัปดาห์)': '' },
+    ];
+    vi.stubGlobal('fetch', makeDataFetch(data));
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data?table=courses');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    await w.get('[data-testid="filter-coursekind"]').setValue('ปฏิบัติอย่างเดียว');
+    await flushPromises();
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('จาก 1 รายการ');
+    expect(w.get('[data-testid="data-row-3"]').text()).toContain('PRACTICE');
+    expect(w.get('[data-testid="filter-coursekind"] option[value="มีปฏิบัติ"]').text()).toContain('(2)');
+    w.unmount();
+  });
+
+  it('combines search with a filter, resets pagination, and restores valid URL filters while ignoring unknown values', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const data = structuredClone(mockData);
+    data.tables.student_groups = Array.from({ length: 25 }, (_, i) => ({
+      'รหัสกลุ่มเรียน': `G-${String(i + 1).padStart(2, '0')}`,
+      'สาขาวิชา': i < 13 ? 'A' : 'B', 'ชั้นปี ปวช.': '1', 'จำนวนผู้เรียน (คน)': '30',
+      'แผ่นงานแผนการเรียน': 'PLAN', 'รหัสพื้นที่กิจกรรม': '',
+    }));
+    data.tables.rooms = ['ห้องปฏิบัติการ', 'ห้องเรียนทฤษฎี', 'โรงฝึกงาน'].map((type, i) => ({
+      'รหัสห้อง': `R${i + 1}`, 'ชื่อห้องหรือพื้นที่': `ห้อง ${i + 1}`, 'ประเภทห้อง': type, 'ความจุ (คน)': '30',
+    }));
+    vi.stubGlobal('fetch', makeDataFetch(data));
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    await w.get('[data-testid="page-next"]').trigger('click');
+    await w.get('[data-testid="filter-dept"]').setValue('A');
+    await flushPromises();
+    expect(w.get('[data-testid="filter-dept"] option[value="A"]').text()).toContain('(13)');
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('หน้า 1 จาก 1');
+    await w.get('[data-testid="table-search"]').setValue('G-12');
+    await flushPromises();
+    expect(w.get('[data-testid="table-pagination"]').text()).toContain('แสดง 1–1 จาก 1 รายการ');
+    expect(w.find('[data-testid="data-row-13"]').exists()).toBe(true);
+    w.unmount();
+
+    vi.stubGlobal('fetch', makeDataFetch(data));
+    const roomRouter = createAppRouter(createMemoryHistory());
+    await roomRouter.push('/jobs/job-1/data?table=rooms&f_roomkind=ปฏิบัติ');
+    await roomRouter.isReady();
+    const roomView = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [roomRouter] } });
+    await flushPromises();
+    expect(roomView.get('[data-testid="filter-roomkind"]').element.value).toBe('ปฏิบัติ');
+    expect(roomView.get('[data-testid="table-pagination"]').text()).toContain('จาก 2 รายการ');
+    await roomRouter.push('/jobs/job-1/data?table=rooms&f_roomkind=bogus');
+    await flushPromises();
+    expect(roomView.get('[data-testid="filter-roomkind"]').element.value).toBe('');
+    expect(roomView.get('[data-testid="table-pagination"]').text()).toContain('จาก 3 รายการ');
+    roomView.unmount();
+  });
+
+  it('shows no filter controls for tables without configured filters', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('fetch', makeDataFetch());
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+    await w.get('[data-testid="tab-teacher_courses"]').trigger('click');
+    expect(w.findAll('select[data-testid^="filter-"]')).toHaveLength(0);
     w.unmount();
   });
 });
