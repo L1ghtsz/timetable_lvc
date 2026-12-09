@@ -18,7 +18,7 @@ TEACH_WIDTH = (RIGHT - LEFT - DAY_WIDTH - LUNCH_WIDTH) / 8
 # Same palette as the web timetable (web/src/style.css): navy headings, light data cells.
 INK, INK_DARK, INK_ACTIVE, INK_SOFT = (31, 45, 92), (15, 23, 54), (52, 68, 122), (232, 235, 243)
 TEXT, GRID, ZEBRA, BREAK, WHITE = (75, 82, 96), (203, 210, 224), (241, 246, 252), (230, 234, 242), (255, 255, 255)
-BLOCK, ACTIVITY, ACTIVITY_ACCENT, ACTIVITY_TEXT = (244, 246, 251), (236, 253, 245), (5, 150, 105), (6, 95, 70)
+BLOCK, ACTIVITY, ACTIVITY_ACCENT, ACTIVITY_TEXT = (228, 233, 245), (236, 253, 245), (5, 150, 105), (6, 95, 70)
 DAY_STRIPES = ((234, 179, 8), (236, 72, 153), (22, 163, 74), (124, 92, 170), (58, 124, 165))
 THAI_MARKS = set("\u0e31\u0e34\u0e35\u0e36\u0e37\u0e38\u0e39\u0e3a\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c\u0e4d\u0e4e")
 
@@ -255,7 +255,7 @@ def _draw_page(pdf, result, view, identifier, title, page_number, total_pages):
     pdf.set_font("Sarabun", "", 8.2)
     pdf.set_text_color(*TEXT)
     pdf.text(LEFT, 195, footer_date)
-    pdf.text(112, 195, f"{_college_name(result)} · {_term_label(result)}")
+    pdf.text(112, 195, wrap_and_truncate(pdf, f"{_college_name(result)} · {_term_label(result)}", RIGHT - 30 - 112, 1)[0])
     pdf.set_font("Sarabun", "B", 8.2)
     pdf.text(RIGHT - 26, 195, f"หน้า {page_number} / {total_pages}")
 
