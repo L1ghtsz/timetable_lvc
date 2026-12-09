@@ -478,6 +478,8 @@ describe('DataView', () => {
 
     expect(w.get('[data-testid="tab-teachers"]').attributes('aria-selected')).toBe('true');
     expect(w.get('[data-testid="data-row-2"]').classes().join(' ')).toContain('border-l-ink');
+    expect(w.get('table').classes()).toContain('zebra');
+    expect(w.findAll('tbody tr').some((tr) => tr.classes().includes('hover:bg-row-hover'))).toBe(true);
     await w.get('[data-testid="tab-rooms"]').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.query.table).toBe('rooms');

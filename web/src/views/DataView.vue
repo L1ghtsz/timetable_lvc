@@ -774,7 +774,7 @@ watch(() => route.query.focus, async (focus) => {
               </button>
             </div>
 
-            <table v-else class="w-full border-collapse text-left text-sm">
+            <table v-else class="zebra w-full border-collapse text-left text-sm">
               <thead>
                 <tr class="border-b border-border bg-bg-page text-xs font-semibold text-text-muted">
                   <th scope="col" class="whitespace-nowrap px-4 py-3">แถว</th>
@@ -793,7 +793,7 @@ watch(() => route.query.focus, async (focus) => {
                 <template v-for="item in pagedRows" :key="item.index">
                   <tr
                     :data-testid="`data-row-${item.rowNum}`"
-                    :class="focusRow === item.index ? 'border-l-4 border-l-ink bg-ink-soft/80' : item.level === 'error' ? 'border-l-4 border-l-error bg-error-bg/70 hover:bg-ink-soft/60' : item.level === 'warning' ? 'border-l-4 border-l-warning bg-warning-bg/70 hover:bg-ink-soft/60' : 'hover:bg-ink-soft/60'"
+                    :class="focusRow === item.index ? 'border-l-4 border-l-ink bg-ink-soft/80' : item.level === 'error' ? 'border-l-4 border-l-error bg-error-bg/70 hover:bg-row-hover' : item.level === 'warning' ? 'border-l-4 border-l-warning bg-warning-bg/70 hover:bg-row-hover' : 'hover:bg-row-hover'"
                   >
                     <td class="whitespace-nowrap px-4 py-3 align-top font-semibold tabular-nums text-text-muted">
                       <div class="flex items-center gap-1.5">
