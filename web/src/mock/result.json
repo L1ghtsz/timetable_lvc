@@ -1,0 +1,78 @@
+{
+  "status": "feasible",
+  "stage": "done",
+  "college_name": "วิทยาลัยตัวอย่าง",
+  "semester": "2",
+  "year": "2569",
+  "days": ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์"],
+  "periods": [
+    { "period": 1, "start_time": "08:00", "end_time": "09:00", "type": "teach" },
+    { "period": 2, "start_time": "09:00", "end_time": "10:00", "type": "teach" },
+    { "period": 3, "start_time": "10:00", "end_time": "11:00", "type": "teach" },
+    { "period": 4, "start_time": "11:00", "end_time": "12:00", "type": "teach" },
+    { "period": null, "start_time": "12:00", "end_time": "13:00", "type": "lunch" },
+    { "period": 5, "start_time": "13:00", "end_time": "14:00", "type": "teach" },
+    { "period": 6, "start_time": "14:00", "end_time": "15:00", "type": "teach" },
+    { "period": 7, "start_time": "15:00", "end_time": "16:00", "type": "teach" },
+    { "period": 8, "start_time": "16:00", "end_time": "17:00", "type": "teach" }
+  ],
+  "groups": {
+    "682010101": "ปวช.1 ช่างยนต์ (1)",
+    "682010102": "ปวช.1 ช่างยนต์ (2)",
+    "682010201": "ปวช.2 การบัญชี (1)"
+  },
+  "teachers": { "T01": "ครูสมชาย", "T02": "ครูสุดา", "T03": "ครูวิไล" },
+  "rooms": { "R101": "ห้อง 101", "R102": "ห้องปฏิบัติการยานยนต์", "R201": "ห้อง 201" },
+  "courses": {
+    "TH101": "ภาษาไทย",
+    "MA101": "คณิตศาสตร์",
+    "EN101": "ภาษาอังกฤษ",
+    "AU101": "ระบบไฟฟ้ายานยนต์",
+    "ACT1": "กิจกรรมแนะแนว"
+  },
+  "entries": [
+    { "day": "จันทร์", "start_period": 1, "length": 2, "group_id": "682010101", "course_key": "TH101", "teacher_id": "T02", "room_id": "R101", "is_activity": false },
+    { "day": "อังคาร", "start_period": 1, "length": 3, "group_id": "682010101", "course_key": "AU101", "teacher_id": "T01", "room_id": "R102", "is_activity": false },
+    { "day": "พุธ", "start_period": 1, "length": 2, "group_id": "682010101", "course_key": "MA101", "teacher_id": "T03", "room_id": "R101", "is_activity": false },
+    { "day": "พฤหัสบดี", "start_period": 5, "length": 2, "group_id": "682010101", "course_key": "EN101", "teacher_id": "T02", "room_id": "R101", "is_activity": false },
+    { "day": "ศุกร์", "start_period": 1, "length": 4, "group_id": "682010101", "course_key": "AU101", "teacher_id": "T01", "room_id": "R102", "is_activity": false },
+    { "day": "พุธ", "start_period": 6, "length": 2, "group_id": "682010101", "course_key": "ACT1", "teacher_id": "T03", "room_id": "R102", "is_activity": true },
+    { "day": "จันทร์", "start_period": 5, "length": 2, "group_id": "682010102", "course_key": "MA101", "teacher_id": "T03", "room_id": "R101", "is_activity": false },
+    { "day": "อังคาร", "start_period": 5, "length": 2, "group_id": "682010102", "course_key": "TH101", "teacher_id": "T02", "room_id": "R101", "is_activity": false },
+    { "day": "พุธ", "start_period": 1, "length": 3, "group_id": "682010102", "course_key": "AU101", "teacher_id": "T01", "room_id": "R102", "is_activity": false },
+    { "day": "ศุกร์", "start_period": 5, "length": 2, "group_id": "682010102", "course_key": "EN101", "teacher_id": "T02", "room_id": "R101", "is_activity": false },
+    { "day": "พุธ", "start_period": 6, "length": 2, "group_id": "682010102", "course_key": "ACT1", "teacher_id": "T02", "room_id": "R101", "is_activity": true },
+    { "day": "จันทร์", "start_period": 1, "length": 3, "group_id": "682010201", "course_key": "MA101", "teacher_id": "T03", "room_id": "R201", "is_activity": false },
+    { "day": "อังคาร", "start_period": 1, "length": 2, "group_id": "682010201", "course_key": "EN101", "teacher_id": "T02", "room_id": "R201", "is_activity": false },
+    { "day": "พฤหัสบดี", "start_period": 1, "length": 4, "group_id": "682010201", "course_key": "MA101", "teacher_id": "T03", "room_id": "R201", "is_activity": false },
+    { "day": "ศุกร์", "start_period": 1, "length": 4, "group_id": "682010201", "course_key": "TH101", "teacher_id": "T02", "room_id": "R201", "is_activity": false }
+  ],
+  "teacher_load": { "T01": 10, "T02": 16, "T03": 13 },
+  "issues": [
+    { "level": "warning", "table": "student_groups", "row": 2, "message": "กลุ่ม 682010102 ไม่มีรหัสพื้นที่กิจกรรมในรายการห้อง ระบบใช้ห้อง 101 แทน" }
+  ],
+  "stats": { "hours": 39 },
+  "stages": [
+    { "stage": "heuristic", "seconds": 0.8, "hard_violations": 2, "soft_score": 912.4 },
+    { "stage": "cpsat", "seconds": 41.2, "hard_violations": 0, "soft_score": 310.0 },
+    { "stage": "ga", "seconds": 17.5, "hard_violations": 0, "soft_score": 188.6 }
+  ],
+  "dashboard": {
+    "cards": { "groups": 3, "teachers": 3, "rooms": 3, "courses": 5, "total_hours": 39, "clashes": 0 },
+    "teacher_load": [
+      { "teacher_id": "T01", "department": "ช่างยนต์", "hours": 10, "per_day": [0, 3, 3, 0, 4] },
+      { "teacher_id": "T02", "department": "ภาษา", "hours": 16, "per_day": [2, 4, 2, 2, 6] },
+      { "teacher_id": "T03", "department": "คณิตศาสตร์", "hours": 13, "per_day": [5, 0, 4, 4, 0] }
+    ],
+    "room_use": [
+      { "room_id": "R101", "hours": 14, "percent": 35.0 },
+      { "room_id": "R102", "hours": 12, "percent": 30.0 },
+      { "room_id": "R201", "hours": 13, "percent": 32.5 }
+    ],
+    "group_day_hours": {
+      "682010101": [2, 3, 4, 2, 4],
+      "682010102": [2, 2, 5, 0, 2],
+      "682010201": [3, 2, 0, 4, 4]
+    }
+  }
+}

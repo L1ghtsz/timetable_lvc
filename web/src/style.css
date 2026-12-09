@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Sarabun";
+  src: url("/fonts/Sarabun-Regular.ttf") format("truetype");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Sarabun";
+  src: url("/fonts/Sarabun-Bold.ttf") format("truetype");
+  font-weight: 600 700;
+}
+
+/* Tokens from KAREN's v1 design (design/ui-design.md §2.1). Dashboard tokens to follow. */
+@theme {
+  --font-sans: "Sarabun", system-ui, sans-serif;
+  --color-primary: #1D4ED8;
+  --color-bg-page: #F8FAFC;
+  --color-border: #E2E8F0;
+  --color-break-bg: #EEF2F6;
+  --color-activity: #FEF3C7;
+}
+
+body {
+  background: var(--color-bg-page);
+}
+
+.timetable th,
+.timetable td {
+  border: 1px solid var(--color-border);
+  padding: 0.5rem;
+  text-align: center;
+  vertical-align: top;
+}
+.timetable .cell-block { background: #EFF6FF; text-align: left; }
+.timetable .cell-activity { background: var(--color-activity); }
+.timetable .cell-empty { color: #94A3B8; }
+.timetable .cell-lunch,
+.timetable .lunch-head {
+  background: repeating-linear-gradient(135deg, var(--color-break-bg) 0 6px, #fff 6px 12px);
+  width: 2.5rem;
+}
+.timetable .day-head { background: #F1F5F9; font-weight: 700; }
