@@ -281,7 +281,7 @@ export function createApp(config) {
       const rawLimit = req.body?.time_limit_sec;
       const parsedLimit = rawLimit == null ? NaN : Number(rawLimit);
       const timeLimit = Number.isFinite(parsedLimit)
-        ? Math.min(300, Math.max(10, parsedLimit))
+        ? Math.min(300, Math.max(20, parsedLimit)) // under 20 s a slow host may find no timetable (EDITH, 055a631)
         : config.solverTimeLimitSec;
 
       clearSolvedArtifacts(jobDir);

@@ -228,7 +228,7 @@ describe("Express timetable server (fake engine)", () => {
     await request(ctx.app).post(`/api/solve/${up2.body.job_id}`).send({ time_limit_sec: 1 });
     await waitOptimal(up2.body.job_id);
     const low = JSON.parse(fs.readFileSync(path.join(ctx.jobsDir, up2.body.job_id, "solve_args.json"), "utf8"));
-    assert.equal(low.time_limit, 10);
+    assert.equal(low.time_limit, 20);
   });
 
   it("spa fallback serves index.html", async () => {
