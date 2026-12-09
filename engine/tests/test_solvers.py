@@ -1,4 +1,3 @@
-import os
 from dataclasses import replace
 
 import pytest
@@ -26,7 +25,7 @@ def test_greedy_no_clash_in_placed(ref_ds):
 
 
 def test_cpsat_reference_data(ref_ds):
-    status, entries = solve_cpsat(ref_ds, greedy(ref_ds, 1), time_limit=60, workers=os.cpu_count() or 1)
+    status, entries = solve_cpsat(ref_ds, greedy(ref_ds, 1), time_limit=60, workers=2)
     assert status in ("optimal", "feasible")
     assert hard_violations(ref_ds, entries) == []
     assert sum(entry.length for entry in entries) == 342

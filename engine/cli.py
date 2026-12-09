@@ -156,7 +156,8 @@ def main(argv=None) -> int:
                 progress["stage"] = stage["stage"]
                 _write(job / "progress.json", progress)
 
-            workers = args.workers or os.cpu_count() or 1
+            # 2 workers: about 310 MB peak on real data (8 workers: about 710 MB, over Render's 512 MB) with equal quality.
+            workers = args.workers or int(os.environ.get("TIMETABLE_WORKERS", "2"))
             result = run_pipeline(dataset, args.time_limit, workers, args.seed, on_progress)
             _write(job / "result.json", result)
             progress.update(status=result["status"], stage="done", issues=result["issues"])

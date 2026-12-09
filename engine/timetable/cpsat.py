@@ -142,8 +142,9 @@ def solve_cpsat(ds: Dataset, hint: list[Entry], time_limit: float, workers: int,
             hinted.add(teacher_key)
 
     # Phase 1: any timetable that keeps the hard rules. Searching with the weighted objective
-    # straight away sometimes found no timetable in time (EDITH, 2026-12-09).
-    solver = _solver(time_limit / 2, seed, workers)
+    # straight away sometimes found no timetable in time (EDITH, 2026-12-09). With no objective,
+    # CP-SAT stops at the first timetable, so it may use the whole budget only when it needs it.
+    solver = _solver(time_limit, seed, workers)
     status_code = solver.Solve(model)
     if status_code == cp_model.INFEASIBLE:
         return "infeasible", []

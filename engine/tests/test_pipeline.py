@@ -1,5 +1,3 @@
-import os
-
 import pytest
 from dataclasses import replace
 
@@ -35,7 +33,7 @@ def test_ga_never_breaks_rules(ref_ds, cpsat_entries):
 
 def test_pipeline_stages(ref_ds):
     seen = []
-    result = run_pipeline(ref_ds, 60, os.cpu_count() or 1, 1, seen.append)
+    result = run_pipeline(ref_ds, 60, 2, 1, seen.append)  # the CLI default worker count
     assert [stage["stage"] for stage in result["stages"]] == ["heuristic", "cpsat", "ga"]
     assert [stage["stage"] for stage in seen] == ["heuristic", "cpsat", "ga"]
     assert result["status"] in ("optimal", "feasible")
@@ -57,6 +55,16 @@ def test_pipeline_same_seed_same_result(ref_ds):
     first = run_pipeline(ref_ds, 60, 1, 1, lambda _: None)
     second = run_pipeline(ref_ds, 60, 1, 1, lambda _: None)
     assert first["entries"] == second["entries"]
+
+
+@pytest.mark.parametrize("path", ["data/vocational_dataset_csv.zip", "qa/datasets/03_locks_valid.zip"])
+def test_shortest_server_time_limit_still_gives_a_timetable(path):
+    # The server lets users pick 10 s; 03 at 10 s used to return "หมดเวลา" with no timetable (EDITH, f81a201).
+    tables, _ = load_upload(path)
+    ds, _, _ = build_dataset(tables)
+    result = run_pipeline(ds, 10, 2, 1, lambda _: None)
+    assert result["status"] in ("optimal", "feasible")
+    assert result["dashboard"]["cards"]["clashes"] == 0
 
 
 def test_infeasible_result_has_no_fake_clashes(tiny_dataset):
