@@ -49,6 +49,20 @@ export const TABLE_FILTERS = {
   ],
 };
 
+export function filterEntries(entries, groupRows, { dept = '', level = '' } = {}) {
+  const groups = new Map((groupRows || []).map((row) => [String(row?.['รหัสกลุ่มเรียน'] ?? ''), row]));
+  const departments = new Set([...groups.values()].map((row) => String(row?.['สาขาวิชา'] ?? '').trim()));
+  const levels = new Set([...groups.values()].map((row) => String(row?.['ชั้นปี ปวช.'] ?? '').trim()));
+  const selectedDept = departments.has(dept) ? dept : '';
+  const selectedLevel = levels.has(level) ? level : '';
+  if (!selectedDept && !selectedLevel) return entries || [];
+  return (entries || []).filter((entry) => {
+    const group = groups.get(String(entry?.group_id ?? ''));
+    return group && (!selectedDept || String(group['สาขาวิชา'] ?? '').trim() === selectedDept) &&
+      (!selectedLevel || String(group['ชั้นปี ปวช.'] ?? '').trim() === selectedLevel);
+  });
+}
+
 export function tableLabel(table, schema) {
   return schema?.[table]?.label || TABLE_LABELS[table] || table;
 }

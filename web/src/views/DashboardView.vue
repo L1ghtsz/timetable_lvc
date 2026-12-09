@@ -5,7 +5,7 @@ import { Bar } from 'vue-chartjs';
 import { useRouter, useRoute } from 'vue-router';
 import { pollResult, isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob, downloadFile, getJobData } from '../api.js';
 import { goLost, pageHref } from '../nav.js';
-import { TABLE_ORDER } from '../dataRules.js';
+import { TABLE_ORDER, filterEntries } from '../dataRules.js';
 import StageProgress from '../components/StageProgress.vue';
 import IssueList from '../components/IssueList.vue';
 import TimetableGrid from '../components/TimetableGrid.vue';
@@ -48,10 +48,62 @@ const DAY_SHORT = { 'จันทร์': 'จ.', 'อังคาร': 'อ.', 
 
 const dash = computed(() => result.value?.dashboard);
 const names = (map, key) => map?.[key] ?? key;
+const groupRows = computed(() => dataTables.value.student_groups || []);
+const deptOptions = computed(() => [...new Set(groupRows.value.map((row) => String(row?.['สาขาวิชา'] ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th')));
+const levelOptions = computed(() => [...new Set(groupRows.value.map((row) => String(row?.['ชั้นปี ปวช.'] ?? '').trim()).filter(Boolean))].sort((a, b) => Number(a) - Number(b)));
+const homeFilters = computed(() => ({
+  dept: typeof route.query.f_dept === 'string' && deptOptions.value.includes(route.query.f_dept) ? route.query.f_dept : '',
+  level: typeof route.query.f_level === 'string' && levelOptions.value.includes(route.query.f_level) ? route.query.f_level : '',
+}));
+const homeFilterActive = computed(() => Boolean(homeFilters.value.dept || homeFilters.value.level));
+const matchingGroups = computed(() => groupRows.value.filter((row) =>
+  (!homeFilters.value.dept || String(row?.['สาขาวิชา'] ?? '').trim() === homeFilters.value.dept) &&
+  (!homeFilters.value.level || String(row?.['ชั้นปี ปวช.'] ?? '').trim() === homeFilters.value.level)));
+const filteredEntries = computed(() => filterEntries(result.value?.entries || [], groupRows.value, homeFilters.value));
+const noFilteredGroups = computed(() => homeFilterActive.value && matchingGroups.value.length === 0);
+const chartDash = computed(() => {
+  if (!dash.value || !homeFilterActive.value) return dash.value;
+  const entries = filteredEntries.value;
+  const hoursBy = (field) => new Map(entries.reduce((map, entry) => {
+    const id = entry[field];
+    if (id) map.set(id, (map.get(id) || 0) + (Number(entry.length) || 0));
+    return map;
+  }, new Map()));
+  const teacherRows = new Map((dataTables.value.teachers || []).map((row) => [row['รหัสครู'], row]));
+  const teacherHours = hoursBy('teacher_id');
+  const dayIndex = new Map((result.value.days || []).map((day, index) => [day, index]));
+  const perDay = new Map();
+  const groupDays = {};
+  for (const entry of entries) {
+    const idx = dayIndex.get(entry.day);
+    if (idx === undefined) continue;
+    const teacherDays = perDay.get(entry.teacher_id) || Array(dayIndex.size).fill(0);
+    teacherDays[idx] += Number(entry.length) || 0;
+    perDay.set(entry.teacher_id, teacherDays);
+    const groupDaysForId = groupDays[entry.group_id] || Array(dayIndex.size).fill(0);
+    groupDaysForId[idx] += Number(entry.length) || 0;
+    groupDays[entry.group_id] = groupDaysForId;
+  }
+  const roomHours = hoursBy('room_id');
+  const groupIds = new Set(entries.map((entry) => entry.group_id).filter(Boolean));
+  const courseIds = new Set(entries.map((entry) => entry.course_key).filter(Boolean));
+  const totalHours = entries.reduce((sum, entry) => sum + (Number(entry.length) || 0), 0);
+  return {
+    cards: { groups: groupIds.size, teachers: teacherHours.size, rooms: roomHours.size, courses: courseIds.size, total_hours: totalHours, clashes: dash.value.cards?.clashes ?? 0 },
+    teacher_load: [...teacherHours].map(([teacher_id, hours]) => ({
+      teacher_id,
+      department: teacherRows.get(teacher_id)?.['แผนกวิชา'] || dash.value.teacher_load?.find((item) => item.teacher_id === teacher_id)?.department || '',
+      hours,
+      per_day: perDay.get(teacher_id) || Array(dayIndex.size).fill(0),
+    })),
+    room_use: [...roomHours].map(([room_id, hours]) => ({ room_id, hours, percent: hours / 40 * 100 })),
+    group_day_hours: groupDays,
+  };
+});
 
 // Grouped contiguously by department, hours descending within each department.
 const sortedLoad = computed(() =>
-  [...(dash.value?.teacher_load || [])].sort((a, b) =>
+  [...(chartDash.value?.teacher_load || [])].sort((a, b) =>
     a.department.localeCompare(b.department) || b.hours - a.hours),
 );
 const departments = computed(() => [...new Set(sortedLoad.value.map((t) => t.department))]);
@@ -121,7 +173,7 @@ const teacherOptions = {
 
 // Tiers from the spec: >= 75% dense, 40-74.9% balanced, < 40% mostly free.
 const roomColor = (p) => (p >= 75 ? '#B45309' : p >= 40 ? '#1D4ED8' : '#64748B');
-const roomSorted = computed(() => [...(dash.value?.room_use || [])].sort((a, b) => b.percent - a.percent));
+const roomSorted = computed(() => [...(chartDash.value?.room_use || [])].sort((a, b) => b.percent - a.percent));
 const roomLabels = computed(() => roomSorted.value.map((r) => names(result.value.rooms, r.room_id)));
 const roomChart = computed(() => ({
   labels: roomLabels.value,
@@ -177,7 +229,7 @@ const roomTiers = computed(() => {
 const roomChartHeight = computed(() => Math.max(340, roomSorted.value.length * 28));
 
 const heat = computed(() =>
-  Object.entries(dash.value?.group_day_hours || {}).map(([id, hours]) => ({
+  Object.entries(chartDash.value?.group_day_hours || {}).map(([id, hours]) => ({
     id,
     name: names(result.value.groups, id),
     hours,
@@ -204,7 +256,7 @@ const coveragePercent = (used, total) => Math.floor(used * 1000 / total) / 10;
 
 const summaryCards = computed(() => SUMMARY_TOPICS.map((topic) => ({
   ...topic,
-  value: dash.value?.cards?.[topic.key] ?? result.value?.summary?.[topic.key] ?? 0,
+  value: chartDash.value?.cards?.[topic.key] ?? result.value?.summary?.[topic.key] ?? 0,
 })));
 
 const coverageRows = computed(() => {
@@ -292,6 +344,17 @@ function tableRowIndex(table, id) {
   const keyColumn = TABLE_ID_COLUMNS[table];
   if (!keyColumn) return -1;
   return (dataTables.value[table] || []).findIndex((row) => row?.[keyColumn] === id);
+}
+
+function setHomeFilter(key, value) {
+  router.replace({ query: { ...route.query, [`f_${key}`]: value || undefined } });
+}
+
+function clearHomeFilters() {
+  const query = { ...route.query };
+  delete query.f_dept;
+  delete query.f_level;
+  router.replace({ query });
 }
 
 function timetableLocation(view = lookupView.value, key = lookupKey.value) {
@@ -407,7 +470,7 @@ onUnmounted(() => poller?.stop());
           <p v-if="expiredNote" class="mt-1 text-sm text-warning">งานเดิมหมดอายุแล้ว กรุณาอัปโหลดไฟล์ใหม่</p>
           <p v-else-if="!activeId" class="mt-1 text-sm text-text-secondary">นำเข้าไฟล์ข้อมูลเพื่อเริ่มจัดตาราง</p>
           <p v-else-if="isSuccess" class="mt-1 text-sm font-semibold text-success">
-            จัดตารางสำเร็จ · ชนกัน {{ dash?.cards?.clashes ?? 0 }} รายการ · ใช้เวลา {{ solveSeconds }} วินาที
+            จัดตารางสำเร็จ · ชนกันทั้งตาราง {{ dash?.cards?.clashes ?? 0 }} รายการ · ใช้เวลา {{ solveSeconds }} วินาที
           </p>
           <p v-else-if="isCannotSchedule" class="mt-1 text-sm font-semibold text-error">จัดตารางไม่สำเร็จ กรุณาตรวจปัญหาและแก้ข้อมูล</p>
           <p v-else-if="isNotStarted" class="mt-1 text-sm text-text-secondary">นำเข้าข้อมูลแล้ว · พร้อมตรวจและจัดตาราง</p>
@@ -444,6 +507,24 @@ onUnmounted(() => poller?.stop());
       </div>
     </section>
 
+    <section v-if="activeId && dataTables.student_groups" data-testid="home-filters" class="flex flex-col gap-2 rounded-card border border-border bg-bg-surface p-3 sm:flex-row sm:items-center">
+      <label class="flex flex-col gap-1 text-xs font-semibold text-text-secondary sm:min-w-48">
+        แผนก
+        <select data-testid="home-filter-dept" :value="homeFilters.dept" class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3 text-sm" @change="setHomeFilter('dept', $event.target.value)">
+          <option value="">ทุกแผนก</option>
+          <option v-for="dept in deptOptions" :key="dept" :value="dept">{{ dept }}</option>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-semibold text-text-secondary sm:min-w-40">
+        ระดับชั้น
+        <select data-testid="home-filter-level" :value="homeFilters.level" class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3 text-sm" @change="setHomeFilter('level', $event.target.value)">
+          <option value="">ทุกระดับชั้น</option>
+          <option v-for="level in levelOptions" :key="level" :value="level">ปวช.{{ level }}</option>
+        </select>
+      </label>
+      <button v-if="homeFilterActive" data-testid="clear-home-filters" type="button" class="min-h-[44px] self-start rounded-ctrl border border-border-strong px-3 text-sm font-semibold text-primary sm:self-end" @click="clearHomeFilters">ล้างตัวกรอง</button>
+    </section>
+
     <section v-if="activeId" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="หัวข้อข้อมูล">
       <RouterLink v-for="card in summaryCards" :key="card.key" :to="card.key === 'total_hours' ? timetableLocation() : dataLocation(card.table)"
         :data-testid="`card-${card.key}`" class="rounded-card border border-border bg-bg-surface p-4 shadow-card transition hover:border-primary-border hover:bg-primary-soft/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
@@ -470,7 +551,7 @@ onUnmounted(() => poller?.stop());
 
     <section v-if="isSuccess && dash" data-testid="coverage-card" class="rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div><h2 class="font-bold text-text-primary">สถานะการใช้ข้อมูล</h2><p class="text-xs text-text-muted">เทียบข้อมูลที่นำเข้ากับรายการในตารางที่จัดได้</p></div>
+        <div><h2 class="font-bold text-text-primary">สถานะการใช้ข้อมูล</h2><p class="text-xs text-text-muted">เทียบข้อมูลที่นำเข้ากับรายการในตารางที่จัดได้</p><p v-if="homeFilterActive" data-testid="whole-job-note" class="mt-1 text-xs text-text-muted">สถานะและรายการที่ยังไม่ได้ใช้แสดงข้อมูลทั้งงาน</p></div>
         <span data-testid="coverage-headline" class="rounded-pill border px-3 py-1 text-sm font-bold" :class="coverageComplete ? 'border-success-border bg-success-bg text-success' : 'border-warning-border bg-warning-bg text-warning'">{{ coverageHeadline }}</span>
       </div>
       <div class="space-y-2">
@@ -538,12 +619,13 @@ onUnmounted(() => poller?.stop());
       <p v-else class="rounded-ctrl bg-bg-page p-3 text-sm text-text-muted">ยังไม่มีผลการจัดตาราง</p>
     </section>
 
-    <template v-if="isSuccess && dash">
+    <template v-if="isSuccess && dash && !noFilteredGroups">
       <h2 class="text-lg font-bold text-text-primary">รายละเอียด</h2>
         <section class="min-w-0 rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5">
           <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <h2 class="text-base font-bold text-text-primary">ภาระสอนรายสัปดาห์ของครู แยกตามแผนกวิชา</h2>
+              <p v-if="homeFilterActive" data-testid="teacher-load-caption" class="mt-0.5 text-xs text-text-muted">ชั่วโมงที่สอนกลุ่มเรียนที่เลือก</p>
               <p class="mt-0.5 text-xs text-text-muted">เรียงตามแผนก แล้วตามชั่วโมงจากมากไปน้อย · ชี้แท่งกราฟเพื่อดูชั่วโมงรายวัน</p>
             </div>
             <span class="inline-flex items-center rounded-pill border border-border bg-bg-surface px-2.5 py-0.5 text-xs font-semibold text-text-secondary tabular-nums">
@@ -610,6 +692,7 @@ onUnmounted(() => poller?.stop());
               <div
                 v-for="g in heat"
                 :key="g.id"
+              :data-testid="`group-day-${g.id}`"
                 role="button"
                 tabindex="0"
                 class="mt-1.5 grid cursor-pointer items-center gap-1 rounded-ctrl hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-primary"
@@ -637,5 +720,9 @@ onUnmounted(() => poller?.stop());
           </section>
         </div>
     </template>
+    <section v-if="isSuccess && noFilteredGroups" data-testid="home-filter-empty" class="rounded-card border border-border bg-bg-surface p-6 text-sm text-text-secondary">
+      <p>ไม่มีกลุ่มเรียนตรงกับตัวกรอง</p>
+      <button type="button" class="mt-2 font-semibold text-primary underline" @click="clearHomeFilters">ล้างตัวกรอง</button>
+    </section>
   </div>
 </template>

@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createMemoryHistory } from 'vue-router';
 import DashboardView from './DashboardView.vue';
 import { createAppRouter } from '../router.js';
+import { filterEntries } from '../dataRules.js';
 import mock from '../mock/result.json';
 import mockData from '../mock/data.json';
 
@@ -29,7 +30,7 @@ describe('DashboardView home hub', () => {
   it('shows the home title, success status, full coverage, and summary links', async () => {
     const { wrapper } = await mountDashboard();
     expect(wrapper.get('h1').text()).toBe('หน้าหลัก');
-    expect(wrapper.get('[data-testid="home-status"]').text()).toContain('ชนกัน 0 รายการ');
+    expect(wrapper.get('[data-testid="home-status"]').text()).toContain('ชนกันทั้งตาราง 0 รายการ');
     expect(wrapper.get('[data-testid="coverage-headline"]').text()).toBe('ใช้ข้อมูลครบ 100%');
     expect(wrapper.findAll('a[data-testid^="coverage-"]')).toHaveLength(5);
     expect(wrapper.get('[data-testid="card-teachers"]').attributes('href')).toContain('table=teachers');
@@ -190,6 +191,69 @@ describe('DashboardView home hub', () => {
     expect(wrap.classes()).toContain('w-full');
     const teacherBar = wrapper.findAllComponents({ name: 'BarStub' })[0];
     expect(teacherBar.props('options').responsive).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('filters entries by department and combines department with level using AND', () => {
+    const groups = [
+      { 'รหัสกลุ่มเรียน': 'G1', 'สาขาวิชา': 'ช่างยนต์', 'ชั้นปี ปวช.': '1' },
+      { 'รหัสกลุ่มเรียน': 'G2', 'สาขาวิชา': 'ช่างยนต์', 'ชั้นปี ปวช.': '2' },
+      { 'รหัสกลุ่มเรียน': 'G3', 'สาขาวิชา': 'ช่างไฟฟ้า', 'ชั้นปี ปวช.': '1' },
+    ];
+    const entries = [{ group_id: 'G1' }, { group_id: 'G2' }, { group_id: 'G3' }];
+    expect(filterEntries(entries, groups, { dept: 'ช่างยนต์' })).toEqual(entries.slice(0, 2));
+    expect(filterEntries(entries, groups, { dept: 'ช่างยนต์', level: '1' })).toEqual(entries.slice(0, 1));
+    expect(filterEntries(entries, groups, { dept: 'bogus' })).toEqual(entries);
+  });
+
+  it('recomputes the home summary and teacher-load totals from selected groups and restores URL filters', async () => {
+    const groups = Object.keys(mock.groups).map((id, i) => ({
+      'รหัสกลุ่มเรียน': id,
+      'สาขาวิชา': i < 2 ? 'ช่างยนต์' : 'ช่างไฟฟ้า',
+      'ชั้นปี ปวช.': i === 1 ? '2' : '1',
+    }));
+    const tables = { ...mockData.tables, student_groups: groups };
+    const { wrapper, router } = await mountDashboard(mock, '?f_dept=ช่างยนต์&f_level=1', tables);
+    const selected = mock.entries.filter((entry) => entry.group_id === groups[0]['รหัสกลุ่มเรียน']);
+    expect(wrapper.get('[data-testid="home-filter-dept"]').element.value).toBe('ช่างยนต์');
+    expect(wrapper.get('[data-testid="home-filter-level"]').element.value).toBe('1');
+    expect(wrapper.get('[data-testid="card-groups"]').text()).toContain('1');
+    expect(wrapper.get('[data-testid="card-total_hours"]').text()).toContain(String(selected.reduce((sum, entry) => sum + entry.length, 0)));
+    expect(wrapper.get('[data-testid="teacher-load-caption"]').text()).toBe('ชั่วโมงที่สอนกลุ่มเรียนที่เลือก');
+    const chart = wrapper.findAllComponents({ name: 'BarStub' })[0].props('data');
+    expect(chart.datasets.flatMap((dataset) => dataset.data).reduce((sum, hours) => sum + hours, 0))
+      .toBe(selected.reduce((sum, entry) => sum + entry.length, 0));
+    const roomChart = wrapper.findAllComponents({ name: 'BarStub' })[1].props('data');
+    expect(roomChart.datasets[0].data.reduce((sum, percent) => sum + percent, 0))
+      .toBeCloseTo(selected.reduce((sum, entry) => sum + entry.length, 0) / 40 * 100);
+    expect(wrapper.find(`[data-testid="group-day-${groups[0]['รหัสกลุ่มเรียน']}"]`).exists()).toBe(true);
+    expect(wrapper.find(`[data-testid="group-day-${groups[1]['รหัสกลุ่มเรียน']}"]`).exists()).toBe(false);
+    expect(wrapper.get('[data-testid="whole-job-note"]').exists()).toBe(true);
+    expect(router.currentRoute.value.query.f_dept).toBe('ช่างยนต์');
+    wrapper.unmount();
+  });
+
+  it('shows a clear empty state when valid filters select no groups', async () => {
+    const groups = Object.keys(mock.groups).map((id, i) => ({
+      'รหัสกลุ่มเรียน': id,
+      'สาขาวิชา': i === 0 ? 'ช่างยนต์' : 'ช่างไฟฟ้า',
+      'ชั้นปี ปวช.': i === 0 ? '1' : '3',
+    }));
+    const { wrapper } = await mountDashboard(mock, '?f_dept=ช่างยนต์&f_level=3', { ...mockData.tables, student_groups: groups });
+    expect(wrapper.get('[data-testid="home-filter-empty"]').text()).toContain('ไม่มีกลุ่มเรียนตรงกับตัวกรอง');
+    expect(wrapper.findAll('.chart-stub')).toHaveLength(0);
+    await wrapper.get('[data-testid="clear-home-filters"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="home-filter-empty"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('ignores an unknown department query and shows the whole timetable', async () => {
+    const { wrapper } = await mountDashboard(mock, '?f_dept=bogus');
+    expect(wrapper.get('[data-testid="home-filter-dept"]').element.value).toBe('');
+    expect(wrapper.get('[data-testid="card-total_hours"]').text()).toContain(String(mock.dashboard.cards.total_hours));
+    expect(wrapper.get('[data-testid="coverage-headline"]').text()).toBe('ใช้ข้อมูลครบ 100%');
+    expect(wrapper.find('[data-testid="whole-job-note"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });
