@@ -7,6 +7,9 @@ from ortools.sat.python import cp_model
 from engine.timetable.grid import ACTIVITY_DAY, ACTIVITY_PERIODS, DAYS, valid_starts
 from engine.timetable.model import Dataset, Entry
 
+# Fewer empty periods inside a group's day beats a better teacher-load balance (user, 2026-12-09).
+GAP_WEIGHT = 1000
+
 
 def solve_cpsat(ds: Dataset, hint: list[Entry], time_limit: float, workers: int, seed: int = 1) -> tuple[str, list[Entry]]:
     model = cp_model.CpModel()
@@ -66,6 +69,24 @@ def solve_cpsat(ds: Dataset, hint: list[Entry], time_limit: float, workers: int,
     for variables in section_day_vars.values():
         model.AddAtMostOne(variables)
 
+    # Free periods a group sees = empty periods before its last class of the day.
+    # Hours are fixed, so minimizing each day's last period removes gaps and late starts together.
+    # Lunch sits between periods 4 and 5 and is not a period.
+    last_periods, run_starts = [], []
+    for group_id in ds.groups:
+        for day in range(len(DAYS)):
+            last = model.NewIntVar(0, 8, f"last_{group_id}_{day}")
+            previous = 0
+            for period in range(1, 9):
+                variables = resource_vars.get(("group", group_id, day, period), [])
+                if variables:
+                    model.Add(last >= period * sum(variables))
+                    start = model.NewBoolVar(f"run_{group_id}_{day}_{period}")
+                    model.Add(start >= sum(variables) - previous)
+                    run_starts.append(start)
+                previous = sum(variables)
+            last_periods.append(last)
+
     # Minimize the largest scaled distance from each department's mean teacher load.
     department_members = defaultdict(list)
     for teacher_id, teacher in ds.teachers.items():
@@ -81,10 +102,12 @@ def solve_cpsat(ds: Dataset, hint: list[Entry], time_limit: float, workers: int,
             model.Add(deviation >= count * teacher_load - total)
             model.Add(deviation >= total - count * teacher_load)
             deviations.append(deviation)
+    objective = GAP_WEIGHT * (sum(last_periods) + sum(run_starts))
     if deviations:
         maximum = model.NewIntVar(0, max(1, total_hours * max((len(members) for members in department_members.values()), default=1)), "max_load_gap")
         model.AddMaxEquality(maximum, deviations)
-        model.Minimize(maximum)
+        objective += maximum
+    model.Minimize(objective)
 
     hinted = set()
     for entry in hint:

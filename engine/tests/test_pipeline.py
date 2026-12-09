@@ -40,6 +40,11 @@ def test_pipeline_stages(ref_ds):
     assert result["dashboard"]["cards"]["clashes"] == 0
     assert result["college_name"] == "วิทยาลัย"
     assert result["semester"] == "2" and result["year"] == "2569"
+    # Free periods before each group's last class of the day: 72 before 2026-12-09, 18 after.
+    periods = {}
+    for entry in result["entries"]:
+        periods.setdefault((entry["group_id"], entry["day"]), set()).update(range(entry["start_period"], entry["start_period"] + entry["length"]))
+    assert sum(max(p) - len(p) for p in periods.values()) <= 25
 
 
 def test_pipeline_same_seed_same_result(ref_ds):

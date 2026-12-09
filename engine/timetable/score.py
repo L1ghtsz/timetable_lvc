@@ -94,24 +94,30 @@ def soft_score(ds: Dataset, entries: list[Entry]) -> float:
     department_teachers = defaultdict(list)
     group_days = defaultdict(lambda: [0] * 5)
     teacher_days = defaultdict(lambda: defaultdict(set))
+    group_periods = defaultdict(lambda: defaultdict(set))
     for teacher_id, teacher in ds.teachers.items():
         department_teachers[teacher.department].append(teacher_id)
     for entry in entries:
+        periods = range(entry.start_period, entry.start_period + entry.length)
         loads[entry.teacher_id] += entry.length
         group_days[entry.group_id][entry.day] += entry.length
-        teacher_days[entry.teacher_id][entry.day].update(range(entry.start_period, entry.start_period + entry.length))
+        teacher_days[entry.teacher_id][entry.day].update(periods)
+        group_periods[entry.group_id][entry.day].update(periods)
 
     load_gap = 0.0
     for members in department_teachers.values():
         average = sum(loads[teacher_id] for teacher_id in members) / len(members)
         load_gap = max(load_gap, *(abs(loads[teacher_id] - average) for teacher_id in members))
     day_spread = sum(max(hours) - min(hours) for hours in group_days.values())
-    teacher_gaps = 0
-    for days in teacher_days.values():
-        for occupied in days.values():
-            if occupied:
-                teacher_gaps += max(occupied) - min(occupied) + 1 - len(occupied)
-    return 100 * load_gap + 10 * day_spread + teacher_gaps
+    # Same goal as the CP-SAT objective: few free periods before the last class, and few gaps.
+    group_free = sum(max(occupied) - len(occupied) for days in group_periods.values() for occupied in days.values())
+    return 1000 * (group_free + _gaps(group_periods)) + 100 * load_gap + 10 * day_spread + _gaps(teacher_days)
+
+
+def _gaps(periods_by_owner) -> int:
+    """Empty periods between the first and last class of each day (lunch is not a period)."""
+    return sum(max(occupied) - min(occupied) + 1 - len(occupied)
+               for days in periods_by_owner.values() for occupied in days.values() if occupied)
 
 
 def dashboard_stats(ds: Dataset, entries: list[Entry]) -> dict:

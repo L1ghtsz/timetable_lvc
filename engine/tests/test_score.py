@@ -50,3 +50,10 @@ def test_dashboard_room_percent(tiny_dataset, tiny_valid_entries):
     stats = dashboard_stats(tiny_dataset, tiny_valid_entries)
     assert next(item for item in stats["room_use"] if item["room_id"] == "R1")["percent"] == 10.0
 
+
+
+def test_soft_score_penalizes_empty_period_between_group_classes(tiny_dataset, tiny_valid_entries):
+    first = tiny_valid_entries[0]
+    together = tiny_valid_entries + [replace(first, start_period=3, length=1, block_id="G1-C1-2")]
+    apart = tiny_valid_entries + [replace(first, start_period=4, length=1, block_id="G1-C1-2")]
+    assert soft_score(tiny_dataset, apart) - soft_score(tiny_dataset, together) >= 2000

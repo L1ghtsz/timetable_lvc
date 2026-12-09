@@ -30,6 +30,11 @@ def test_cpsat_reference_data(ref_ds):
     assert hard_violations(ref_ds, entries) == []
     assert sum(entry.length for entry in entries) == 342
     assert all(entry.day == 2 and entry.start_period == 6 for entry in entries if entry.is_activity)
+    # Free-period objective (2026-12-09): 72 free periods before the last class of the day before it.
+    periods = {}
+    for entry in entries:
+        periods.setdefault((entry.group_id, entry.day), set()).update(range(entry.start_period, entry.start_period + entry.length))
+    assert sum(max(p) - len(p) for p in periods.values()) <= 50
 
 
 def test_cpsat_respects_lock(ref_ds):
