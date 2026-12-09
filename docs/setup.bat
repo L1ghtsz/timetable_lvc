@@ -96,6 +96,8 @@ if errorlevel 1 (
 )
 echo.
 
+:: Note for PowerShell users: Windows PowerShell may block npm.ps1 under Restricted execution policy.
+:: This script runs in cmd.exe with `call npm`, or use `npm.cmd` in PowerShell.
 echo [4/4] กำลังติดตั้งแพ็กเกจ Node.js (server และ web)...
 if exist "%ROOT%\server\package-lock.json" (
     pushd "%ROOT%\server"

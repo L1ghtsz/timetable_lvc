@@ -272,7 +272,7 @@ def test_template_loads_clean(tmp_path):
 - Routes (ตาม spec ข้อ 9):
   - `GET /api/health` → `{"status":"ok","version":"2.0.0"}` (ไม่ต้องใช้รหัส)
   - `GET /api/template` → xlsx (แคชไฟล์ที่ `jobsDir/template.xlsx`)
-  - `POST /api/upload` (multer field `file`; รับเฉพาะ `.zip`/`.xlsx` ไม่งั้น 400 `{"detail":"รองรับเฉพาะไฟล์ .zip หรือ .xlsx"}`; เกินขนาด 413 `{"detail":"ไฟล์ใหญ่เกิน 5 MB"}`) → รัน `validate` แล้วตอบ `{job_id, ...validation.json}`
+  - `POST /api/upload` (multer field `file`; รับเฉพาะ `.zip`/`.xlsx` ไม่งั้น 400 `{"detail":"รองรับเฉพาะไฟล์ .zip หรือ .xlsx"}`; เกินขนาด 413 `{"detail":"ไฟล์ใหญ่เกิน 5 MB"}`) → รัน `validate` แล้วตอบ `{job_id, validation:{ok, errors, warnings}, summary}`
   - `POST /api/solve/:id` → 202 `{status:"queued"}` แล้วรัน `solve` เบื้องหลัง (`--time-limit` = ค่าใน body หรือ `SOLVER_TIME_LIMIT_SEC`) ถ้างานกำลังรัน → 409 `{"detail":"กำลังจัดตารางอยู่ กรุณารอสักครู่"}` · ข้อมูลยังมี error → 400
   - `GET /api/result/:id` → `result.json` ถ้ามี ไม่งั้น `progress.json`
   - `GET /api/export/:id.pdf?view=&id=` → รัน `pdf` (แคช) ส่ง `application/pdf`
@@ -285,7 +285,7 @@ def test_template_loads_clean(tmp_path):
   - `health works without code` → 200, `status:"ok"`
   - `api needs access code when set` → 401 + detail ข้างต้น; ใส่ header ถูก → 200
   - `upload rejects txt` → 400; `upload rejects oversize` → 413
-  - `upload returns job and validation` → มี `job_id`, `ok`
+  - `upload returns job and validation` → มี `job_id`, `validation.ok`, `summary`
   - `solve twice returns 409` (Review Focus 5)
   - `unknown job 404 thai` และ `job id with ../ 404`
   - `result returns progress then result`

@@ -1,0 +1,16 @@
+services:
+  timetable-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-8000}:${PORT:-8000}"
+    environment:
+      PORT: "${PORT:-8000}"
+      APP_ACCESS_CODE: "${APP_ACCESS_CODE:-}"
+      MAX_UPLOAD_MB: "${MAX_UPLOAD_MB:-5}"
+      SOLVER_TIME_LIMIT_SEC: "${SOLVER_TIME_LIMIT_SEC:-60}"
+      JOB_TTL_HOURS: "${JOB_TTL_HOURS:-24}"
+      JOBS_DIR: "/tmp/jobs"
+      ENGINE_PYTHON: "python3"
+    restart: unless-stopped
