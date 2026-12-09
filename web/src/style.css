@@ -146,6 +146,14 @@ body {
   width: 3.5rem;
   min-width: 3.5rem;
 }
+/* Fixed layout: all 8 period columns share the width equally, whatever the cell text (user, 2026-12-09). */
+.timetable {
+  table-layout: fixed;
+}
+.timetable tbody td,
+.timetable tbody th {
+  height: 7rem;
+}
 .timetable .day-head {
   background: var(--color-bg-subtle);
   color: var(--color-text-primary);

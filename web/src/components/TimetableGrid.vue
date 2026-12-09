@@ -66,6 +66,10 @@ const rows = computed(() =>
     </p>
     <div class="overflow-x-auto rounded-card border border-border bg-bg-surface shadow-card">
       <table class="timetable w-full min-w-[58rem] border-separate border-spacing-0 text-sm">
+        <colgroup>
+          <col class="w-[5.5rem]" />
+          <col v-for="p in result.periods" :key="p.period ?? 'lunch'" :class="p.type === 'lunch' ? 'w-[3.5rem]' : ''" />
+        </colgroup>
         <thead>
           <tr>
             <th class="day-head sticky left-0 z-20 min-w-[4.75rem] shadow-[2px_0_4px_rgba(15,23,42,0.06)]">วัน</th>
@@ -90,13 +94,20 @@ const rows = computed(() =>
             <template v-for="(c, i) in row.cells" :key="i">
               <td v-if="c.kind === 'lunch'" class="cell-lunch"></td>
               <td v-else-if="c.kind === 'empty'" class="cell-empty">—</td>
-              <td v-else :colspan="c.span" :data-span="c.span" class="cell-block" :class="{ 'cell-activity': c.activity }">
+              <td
+                v-else
+                :colspan="c.span"
+                :data-span="c.span"
+                class="cell-block"
+                :class="{ 'cell-activity': c.activity }"
+                :title="[c.title, c.sub, view !== 'room' ? c.room : ''].filter(Boolean).join('\n')"
+              >
                 <div v-if="c.activity" class="mb-1 inline-block rounded-pill bg-activity-badge-bg px-2 py-0.5 text-[11px] font-semibold text-activity-text">
                   กิจกรรม
                 </div>
-                <div class="font-bold leading-[1.35]" :class="c.activity ? 'text-activity-text' : 'text-text-primary'">{{ c.title }}</div>
-                <div class="text-xs leading-[1.4] text-text-secondary">{{ c.sub }}</div>
-                <div v-if="view !== 'room'" class="text-xs leading-[1.4] text-text-muted">{{ c.room }}</div>
+                <div class="line-clamp-2 font-bold leading-[1.35]" :class="c.activity ? 'text-activity-text' : 'text-text-primary'">{{ c.title }}</div>
+                <div class="truncate text-xs leading-[1.4] text-text-secondary">{{ c.sub }}</div>
+                <div v-if="view !== 'room'" class="truncate text-xs leading-[1.4] text-text-muted">{{ c.room }}</div>
               </td>
             </template>
           </tr>
