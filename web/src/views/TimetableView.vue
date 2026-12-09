@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { pollResult, downloadFile, isLostJob, setLastJob, forgetLastJob, TERMINAL } from '../api.js';
 import { goLost, pageHref } from '../nav.js';
 import TimetableGrid from '../components/TimetableGrid.vue';
@@ -9,6 +9,7 @@ import IssueList from '../components/IssueList.vue';
 
 const props = defineProps({ id: { type: String, required: true } });
 const router = useRouter();
+const route = useRoute();
 
 const VIEWS = [
   { key: 'group', label: 'รายกลุ่มเรียน', pdfLabel: 'ดาวน์โหลด PDF กลุ่มนี้' },
@@ -16,8 +17,9 @@ const VIEWS = [
   { key: 'room', label: 'รายห้อง', pdfLabel: 'ดาวน์โหลด PDF ห้องนี้' },
 ];
 const result = ref(null);
-const view = ref('group');
-const selected = ref('');
+const validView = (value) => VIEWS.some((item) => item.key === value);
+const view = ref(validView(route.query.view) ? String(route.query.view) : 'group');
+const selected = ref(String(route.query.key || ''));
 const error = ref('');
 let poller = null;
 
@@ -31,6 +33,14 @@ const pickerOptions = computed(() => {
 });
 watch(pickerOptions, (opts) => {
   if (!opts.some((o) => o.id === selected.value)) selected.value = opts[0]?.id || '';
+});
+watch([view, selected], ([nextView, nextKey]) => {
+  if (!nextKey || (route.query.view === nextView && route.query.key === nextKey)) return;
+  router.replace({ query: { ...route.query, view: nextView, key: nextKey } });
+});
+watch(() => [route.query.view, route.query.key], ([nextView, nextKey]) => {
+  if (validView(nextView)) view.value = String(nextView);
+  if (nextKey !== undefined) selected.value = String(nextKey);
 });
 const selectedIndex = computed(() => pickerOptions.value.findIndex((o) => o.id === selected.value));
 const teacherHours = computed(() => result.value?.teacher_load?.[selected.value]);
@@ -80,7 +90,7 @@ onUnmounted(() => poller?.stop());
         v-if="isDone"
         :href="pageHref(`/jobs/${id}/dashboard`)"
         class="inline-flex min-h-[44px] items-center rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-semibold text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >ดูแดชบอร์ด</a>
+      >กลับหน้าหลัก</a>
     </div>
 
     <p v-if="error" role="alert" class="rounded-ctrl border border-error-border bg-error-bg p-3 text-sm text-error">{{ error }}</p>

@@ -2,26 +2,34 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Chart as ChartJS, BarElement, CategoryScale, LinearScale, Tooltip, Legend } from 'chart.js';
 import { Bar } from 'vue-chartjs';
-import { useRouter } from 'vue-router';
-import { pollResult, isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob } from '../api.js';
+import { useRouter, useRoute } from 'vue-router';
+import { pollResult, isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob, downloadFile } from '../api.js';
 import { goLost, pageHref } from '../nav.js';
 import StageProgress from '../components/StageProgress.vue';
 import IssueList from '../components/IssueList.vue';
+import TimetableGrid from '../components/TimetableGrid.vue';
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 ChartJS.defaults.font.family = '"Sarabun", "Noto Sans Thai", "Leelawadee UI", sans-serif';
 
 const props = defineProps({ id: { type: String, default: '' } });
 const router = useRouter();
+const route = useRoute();
 const activeId = ref('');
 const result = ref(null);
 const error = ref('');
 const expiredNote = ref(false);
+const lookupView = ref(['group', 'room', 'teacher'].includes(route.query.view) ? route.query.view : 'group');
+const lookupKey = ref(String(route.query.key || ''));
 let poller = null;
 
-const CARDS = [
-  ['groups', 'กลุ่มเรียน', 'กลุ่ม ปวช.'], ['teachers', 'ครูผู้สอน', 'คน'], ['rooms', 'ห้อง / โรงฝึก', 'ห้องและพื้นที่'],
-  ['courses', 'รายวิชา', 'วิชาที่เปิดสอน'], ['total_hours', 'ชั่วโมงรวม', 'ชม./สัปดาห์'],
+const LOOKUP_TABLES = { group: 'student_groups', teacher: 'teachers', room: 'rooms' };
+const SUMMARY_TOPICS = [
+  { key: 'groups', label: 'กลุ่มเรียน', map: 'groups', table: 'student_groups' },
+  { key: 'teachers', label: 'ครูผู้สอน', map: 'teachers', table: 'teachers' },
+  { key: 'rooms', label: 'ห้อง / โรงฝึก', map: 'rooms', table: 'rooms' },
+  { key: 'courses', label: 'รายวิชา', map: 'courses', table: 'courses' },
+  { key: 'total_hours', label: 'ชั่วโมงสอน', map: '', table: '' },
 ];
 
 // Hex values mirror the --color-dept-* and --color-room-* / --color-heat-* tokens in style.css.
@@ -63,6 +71,10 @@ const teacherChartMinWidth = computed(() => (sortedLoad.value.length > 10 ? sort
 const teacherOptions = {
   responsive: true,
   maintainAspectRatio: false,
+  onClick(_event, elements) {
+    const index = elements?.[0]?.index;
+    if (index !== undefined) selectLookup('teacher', sortedLoad.value[index]?.teacher_id);
+  },
   layout: { padding: { top: 4, right: 8, bottom: 8, left: 4 } },
   scales: {
     x: {
@@ -116,6 +128,10 @@ const roomOptions = {
   responsive: true,
   maintainAspectRatio: false,
   indexAxis: 'y',
+  onClick(_event, elements) {
+    const index = elements?.[0]?.index;
+    if (index !== undefined) selectLookup('room', roomSorted.value[index]?.room_id);
+  },
   scales: {
     x: { beginAtZero: true, max: 100 },
     y: {
@@ -181,6 +197,118 @@ const isSuccess = computed(() => ['optimal', 'feasible'].includes(result.value?.
 const isCannotSchedule = computed(() => result.value?.status === 'infeasible' || result.value?.status === 'error');
 const isNotStarted = computed(() => result.value?.status === 'not_started');
 
+const summaryCards = computed(() => SUMMARY_TOPICS.map((topic) => ({
+  ...topic,
+  value: dash.value?.cards?.[topic.key] ?? result.value?.summary?.[topic.key] ?? 0,
+})));
+
+const coverageRows = computed(() => {
+  if (!isSuccess.value || !result.value) return [];
+  const entries = result.value.entries || [];
+  const rows = [
+    { key: 'hours', label: 'ชั่วโมงสอน', total: Number(dash.value?.cards?.total_hours) || 0,
+      used: entries.reduce((sum, entry) => sum + (Number(entry.length) || 0), 0), table: '' },
+    ...[
+      ['groups', 'กลุ่มเรียน', 'group_id', 'groups', 'student_groups'],
+      ['teachers', 'ครูผู้สอน', 'teacher_id', 'teachers', 'teachers'],
+      ['rooms', 'ห้อง / โรงฝึก', 'room_id', 'rooms', 'rooms'],
+      ['courses', 'รายวิชา', 'course_key', 'courses', 'courses'],
+    ].map(([key, label, field, map, table]) => {
+      const usedIds = new Set(entries.map((entry) => entry[field]));
+      return { key, label, used: usedIds.size, total: Object.keys(result.value[map] || {}).length,
+        table, unused: Object.entries(result.value[map] || {})
+          .map(([id, name], index) => ({ id, name, row: index + 2 }))
+          .filter((item) => !usedIds.has(item.id)) };
+    }),
+  ];
+  return rows.map((row) => ({
+    ...row,
+    percent: row.total > 0 ? Math.min(100, (row.used / row.total) * 100) : null,
+  }));
+});
+
+const coverageComplete = computed(() => coverageRows.value.length === 5 &&
+  coverageRows.value.every((row) => row.percent === 100));
+const coverageHeadline = computed(() => {
+  if (coverageComplete.value) return 'ใช้ข้อมูลครบ 100%';
+  const hours = coverageRows.value.find((row) => row.key === 'hours');
+  const pct = hours?.total ? (hours.used / hours.total) * 100 : 0;
+  const oneDecimal = Math.min(99.9, Math.round(pct * 10) / 10);
+  return `ใช้ข้อมูล ${oneDecimal.toFixed(1)}%`;
+});
+const solveSeconds = computed(() => Number(result.value?.stats?.solve_seconds ??
+  (result.value?.stages || []).reduce((sum, stage) => sum + (Number(stage.seconds) || 0), 0)).toFixed(1));
+
+const lookupOptions = computed(() => {
+  const mapName = lookupView.value === 'group' ? 'groups' : lookupView.value === 'teacher' ? 'teachers' : 'rooms';
+  return Object.entries(result.value?.[mapName] || {}).map(([id, name]) => ({ id, name }));
+});
+const selectedLookup = computed(() => lookupOptions.value.find((item) => item.id === lookupKey.value) || null);
+const selectedEntries = computed(() => (result.value?.entries || []).filter((entry) =>
+  lookupView.value === 'teacher' ? entry.teacher_id === lookupKey.value
+    : lookupView.value === 'room' ? entry.room_id === lookupKey.value : entry.group_id === lookupKey.value));
+const lookupHours = computed(() => selectedEntries.value.reduce((sum, entry) => sum + (Number(entry.length) || 0), 0));
+const lookupDayHours = computed(() => (result.value?.days || []).map((day) => ({
+  day,
+  short: DAY_SHORT[day] || day,
+  hours: selectedEntries.value.filter((entry) => entry.day === day)
+    .reduce((sum, entry) => sum + (Number(entry.length) || 0), 0),
+})));
+const lookupDepartment = computed(() => dash.value?.teacher_load?.find((item) => item.teacher_id === lookupKey.value)?.department || '');
+const lookupRoomPercent = computed(() => dash.value?.room_use?.find((item) => item.room_id === lookupKey.value)?.percent);
+const lookupSubjects = computed(() => {
+  const subjects = new Map();
+  for (const entry of selectedEntries.value) {
+    const subject = subjects.get(entry.course_key) || { key: entry.course_key, hours: 0, related: new Set() };
+    subject.hours += Number(entry.length) || 0;
+    if (lookupView.value === 'group') subject.related.add(names(result.value.teachers, entry.teacher_id));
+    else subject.related.add(names(result.value.groups, entry.group_id));
+    subjects.set(entry.course_key, subject);
+  }
+  return [...subjects.values()].map((subject) => ({
+    ...subject,
+    name: names(result.value.courses, subject.key),
+    related: [...subject.related],
+  }));
+});
+
+function dataLocation(table, row) {
+  return {
+    path: activeId.value ? `/jobs/${activeId.value}/data` : '/data',
+    query: { ...(isMock() ? { mock: '1' } : {}), ...(table ? { table } : {}), ...(row ? { row: String(row) } : {}) },
+  };
+}
+
+function timetableLocation(view = lookupView.value, key = lookupKey.value) {
+  return { path: `/jobs/${activeId.value}`, query: { ...(isMock() ? { mock: '1' } : {}), view, ...(key ? { key } : {}) } };
+}
+
+function syncLookupFromQuery() {
+  const view = ['group', 'room', 'teacher'].includes(route.query.view) ? route.query.view : 'group';
+  lookupView.value = view;
+  const mapName = view === 'group' ? 'groups' : view === 'teacher' ? 'teachers' : 'rooms';
+  const options = Object.keys(result.value?.[mapName] || {});
+  const requestedKey = String(route.query.key || '');
+  lookupKey.value = options.includes(requestedKey) ? requestedKey : (options[0] || '');
+}
+
+function selectLookup(view, key) {
+  lookupView.value = view;
+  lookupKey.value = key;
+}
+
+watch([lookupView, lookupKey], ([view, key]) => {
+  if (!activeId.value || !key || route.name === 'not-found') return;
+  if (route.query.view === view && route.query.key === key) return;
+  router.replace({ path: route.path, query: { ...route.query, view, key } });
+});
+watch(() => [route.query.view, route.query.key], () => {
+  if (isSuccess.value) syncLookupFromQuery();
+});
+watch(lookupOptions, (options) => {
+  if (!options.some((item) => item.id === lookupKey.value)) lookupKey.value = options[0]?.id || '';
+});
+
 function handle(err) {
   if (isLostJob(err)) {
     forgetLastJob();
@@ -204,8 +332,20 @@ function load(targetId) {
   activeId.value = targetId || '';
   if (!activeId.value) return;
   setLastJob(activeId.value);
-  poller = pollResult(activeId.value, (r) => (result.value = r));
+  poller = pollResult(activeId.value, (r) => {
+    result.value = r;
+    if (['optimal', 'feasible'].includes(r.status)) syncLookupFromQuery();
+  });
   poller.done.catch(handle);
+}
+
+async function downloadPdf() {
+  error.value = '';
+  try {
+    await downloadFile(`/api/export/${encodeURIComponent(activeId.value)}.pdf?view=all`, 'timetable-all.pdf');
+  } catch (err) {
+    handle(err);
+  }
 }
 
 onMounted(() => {
@@ -222,99 +362,152 @@ onUnmounted(() => poller?.stop());
   <div class="space-y-6">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-bold leading-[1.35] text-text-primary">แดชบอร์ดสรุปผลการจัดตารางสอน</h1>
+        <h1 class="text-2xl font-bold leading-[1.35] text-text-primary">หน้าหลัก</h1>
         <p v-if="result?.college_name" class="text-sm text-text-muted">
           {{ result.college_name }} · ภาคเรียนที่ {{ result.semester }}/{{ result.year }}
-          <span v-if="result.stages">· ใช้เวลารวม <span class="tabular-nums">{{ result.stages.reduce((s, x) => s + x.seconds, 0).toFixed(1) }}</span> วินาที</span>
         </p>
       </div>
-      <a v-if="activeId && isSuccess" :href="pageHref(`/jobs/${activeId}`)" class="inline-flex min-h-[44px] items-center rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-semibold text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">ดูตารางสอน</a>
     </header>
 
     <p v-if="error" role="alert" class="rounded-ctrl border border-error-border bg-error-bg p-3 text-sm text-error">{{ error }}</p>
 
-    <section
-      v-if="!activeId || isNotStarted"
-      data-testid="dashboard-empty"
-      class="flex flex-col items-center justify-center rounded-card border border-border bg-bg-surface px-6 py-10 text-center shadow-card sm:p-12"
-    >
-      <div class="mb-4 flex size-12 items-center justify-center rounded-full bg-bg-subtle text-text-secondary" aria-hidden="true">
-        <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <rect x="3" y="4" width="18" height="18" rx="2" />
-          <path d="M16 2v4M8 2v4M3 10h18" />
-        </svg>
+    <section data-testid="home-status" class="rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5">
+      <div class="mb-4 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-text-primary">สถานะการจัดตาราง</h2>
+          <p v-if="expiredNote" class="mt-1 text-sm text-warning">งานเดิมหมดอายุแล้ว กรุณาอัปโหลดไฟล์ใหม่</p>
+          <p v-else-if="!activeId" class="mt-1 text-sm text-text-secondary">นำเข้าไฟล์ข้อมูลเพื่อเริ่มจัดตาราง</p>
+          <p v-else-if="isSuccess" class="mt-1 text-sm font-semibold text-success">
+            จัดตารางสำเร็จ · ชนกัน {{ dash?.cards?.clashes ?? 0 }} รายการ · ใช้เวลา {{ solveSeconds }} วินาที
+          </p>
+          <p v-else-if="isCannotSchedule" class="mt-1 text-sm font-semibold text-error">จัดตารางไม่สำเร็จ กรุณาตรวจปัญหาและแก้ข้อมูล</p>
+          <p v-else-if="isNotStarted" class="mt-1 text-sm text-text-secondary">นำเข้าข้อมูลแล้ว · พร้อมตรวจและจัดตาราง</p>
+          <p v-else class="mt-1 text-sm text-text-secondary">กำลังติดตามสถานะงานจัดตาราง</p>
+        </div>
+        <RouterLink
+          v-if="!activeId"
+          :to="{ path: '/upload', query: isMock() ? { mock: '1' } : {} }"
+          class="inline-flex min-h-[44px] items-center rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >นำเข้าไฟล์</RouterLink>
       </div>
-      <p v-if="expiredNote" class="mb-3 rounded-ctrl border border-warning-border bg-warning-bg px-3 py-1.5 text-sm text-warning">
-        งานจัดตารางเดิมหมดอายุแล้ว กรุณาอัปโหลดข้อมูลใหม่
-      </p>
-      <h2 class="text-xl font-bold text-text-primary">
-        {{ isNotStarted ? 'อัปโหลดข้อมูลแล้ว แต่ยังไม่ได้เริ่มจัดตาราง' : 'ยังไม่มีตารางสอนในระบบ' }}
-      </h2>
-      <p class="mt-2 max-w-md text-sm leading-relaxed text-text-secondary">
-        {{ isNotStarted
-          ? 'กลับไปหน้าอัปโหลดเพื่อตรวจสรุปข้อมูลและกดปุ่มจัดตาราง'
-          : 'อัปโหลดไฟล์ข้อมูลวิทยาลัย (.zip หรือ .xlsx) เพื่อตรวจสอบข้อมูลและจัดตารางสอนอัตโนมัติ' }}
-      </p>
-      <RouterLink
-        :to="{ path: '/upload', query: isMock() ? { mock: '1' } : {} }"
-        class="mt-6 inline-flex min-h-[44px] items-center rounded-ctrl bg-primary px-6 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >
-        {{ isNotStarted ? 'ไปหน้าจัดตาราง' : 'อัปโหลดข้อมูลเพื่อเริ่ม' }}
+      <ol class="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="status-steps">
+        <li v-for="step in [
+          { key: 'import', label: 'นำเข้าไฟล์', state: activeId ? 'done' : 'waiting' },
+          { key: 'validate', label: 'ตรวจข้อมูล', state: (isSuccess || ['running', 'queued'].includes(result?.status) || (isNotStarted && result?.validation?.ok)) ? 'done' : isNotStarted && result?.validation?.ok === false ? 'error' : 'waiting' },
+          { key: 'solve', label: 'จัดตาราง', state: isSuccess ? 'done' : isCannotSchedule ? 'error' : ['running', 'queued'].includes(result?.status) ? 'active' : 'waiting' },
+          { key: 'pdf', label: 'พร้อมพิมพ์ PDF', state: isSuccess ? 'done' : 'waiting' },
+        ]" :key="step.key" :data-state="step.state"
+          class="rounded-tile border px-3 py-2.5 text-sm font-semibold"
+          :class="step.state === 'done' ? 'border-success-border bg-success-bg text-success' : step.state === 'error' ? 'border-error-border bg-error-bg text-error' : step.state === 'active' ? 'border-primary-border bg-primary-soft text-primary' : 'border-border bg-bg-page text-text-muted'"
+        >
+          <span aria-hidden="true">{{ step.state === 'done' ? '✓ ' : step.state === 'error' ? '× ' : step.state === 'active' ? '● ' : '○ ' }}</span>{{ step.label }}
+        </li>
+      </ol>
+      <StageProgress v-if="result && ['running', 'queued'].includes(result.status)" :status="result.status" :stage="result.stage" :stages="result.stages || []" />
+      <section v-if="isCannotSchedule" data-testid="dashboard-infeasible" class="mt-4 rounded-card border border-error-border bg-error-bg p-4">
+        <h3 class="font-bold text-error">{{ result.status === 'infeasible' ? 'ไม่สามารถจัดตารางให้ตรงตามเงื่อนไขทั้งหมดได้' : 'เกิดข้อผิดพลาด' }}</h3>
+        <p class="mt-1 text-sm text-text-secondary">ตรวจสอบรายการด้านล่าง แล้วแก้ข้อมูลที่เกี่ยวข้อง</p>
+        <RouterLink :to="dataLocation('student_groups')" class="mt-3 inline-flex min-h-[40px] items-center font-semibold text-primary underline">ไปแก้ข้อมูล</RouterLink>
+        <IssueList :issues="result.issues || []" />
+      </section>
+      <div v-if="isNotStarted && result.validation?.ok === false" class="mt-3">
+        <IssueList :issues="result.validation.errors || []" />
+      </div>
+    </section>
+
+    <section v-if="activeId" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="หัวข้อข้อมูล">
+      <RouterLink v-for="card in summaryCards" :key="card.key" :to="card.key === 'total_hours' ? timetableLocation() : dataLocation(card.table)"
+        :data-testid="`card-${card.key}`" class="rounded-card border border-border bg-bg-surface p-4 shadow-card transition hover:border-primary-border hover:bg-primary-soft/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+        <span class="text-xs font-medium text-text-secondary">{{ card.label }}</span>
+        <span class="mt-1 block text-3xl font-bold tabular-nums text-text-primary">{{ card.value }}</span>
+        <span class="mt-1 block text-xs text-text-muted">{{ card.key === 'total_hours' ? 'ชั่วโมง/สัปดาห์' : 'ดูและแก้ข้อมูล' }}</span>
       </RouterLink>
     </section>
 
-    <template v-else-if="result">
-      <div v-if="isSuccess && dash" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <div
-          v-for="[key, label, sub] in CARDS"
-          :key="key"
-          :data-testid="`card-${key}`"
-          class="rounded-card border border-border bg-bg-surface p-4 shadow-card"
-        >
-          <div class="text-xs font-medium text-text-secondary">{{ label }}</div>
-          <div class="mt-1 text-3xl font-bold leading-tight tracking-tight tabular-nums text-text-primary">{{ dash.cards[key] }}</div>
-          <div class="mt-1 text-xs text-text-muted">{{ sub }}</div>
+    <section class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="ทางลัด">
+      <RouterLink v-if="activeId" :to="dataLocation('student_groups')" class="rounded-card border border-border bg-bg-surface p-4 shadow-card hover:border-primary-border">
+        <span class="block font-semibold text-text-primary">ดู/แก้ข้อมูล</span><span class="text-xs text-text-muted">เปิดข้อมูลของงานนี้</span>
+      </RouterLink>
+      <div v-else aria-disabled="true" class="rounded-card border border-border bg-bg-page p-4 text-text-muted"><span class="block font-semibold">ดู/แก้ข้อมูล</span><span class="text-xs">นำเข้าไฟล์ก่อน</span></div>
+      <RouterLink v-if="activeId" :to="timetableLocation()" class="rounded-card border border-border bg-bg-surface p-4 shadow-card hover:border-primary-border">
+        <span class="block font-semibold text-text-primary">ตารางสอน</span><span class="text-xs text-text-muted">เปิดตารางของงานนี้</span>
+      </RouterLink>
+      <div v-else aria-disabled="true" class="rounded-card border border-border bg-bg-page p-4 text-text-muted"><span class="block font-semibold">ตารางสอน</span><span class="text-xs">นำเข้าไฟล์ก่อน</span></div>
+      <button type="button" :disabled="!activeId || !isSuccess" @click="downloadPdf"
+        class="rounded-card border border-border bg-bg-surface p-4 text-left shadow-card disabled:cursor-not-allowed disabled:bg-bg-page disabled:text-text-muted">
+        <span class="block font-semibold">ดาวน์โหลด PDF</span><span class="text-xs">{{ !activeId ? 'นำเข้าไฟล์ก่อน' : isSuccess ? 'พิมพ์ตารางทั้งหมด' : 'จัดตารางให้สำเร็จก่อน' }}</span>
+      </button>
+    </section>
+
+    <section v-if="isSuccess && dash" data-testid="coverage-card" class="rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div><h2 class="font-bold text-text-primary">สถานะการใช้ข้อมูล</h2><p class="text-xs text-text-muted">เทียบข้อมูลที่นำเข้ากับรายการในตารางที่จัดได้</p></div>
+        <span data-testid="coverage-headline" class="rounded-pill border px-3 py-1 text-sm font-bold" :class="coverageComplete ? 'border-success-border bg-success-bg text-success' : 'border-warning-border bg-warning-bg text-warning'">{{ coverageHeadline }}</span>
+      </div>
+      <div class="space-y-2">
+        <RouterLink v-for="row in coverageRows" :key="row.key" :to="row.key === 'hours' ? timetableLocation() : dataLocation(row.table)"
+          :data-testid="`coverage-${row.key}`" class="grid grid-cols-[minmax(6rem,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-ctrl px-2 py-2 hover:bg-bg-page focus-visible:outline-2 focus-visible:outline-primary sm:grid-cols-[9rem_minmax(7rem,auto)_1fr_3.5rem]">
+          <span class="text-sm font-medium text-text-primary">{{ row.label }}</span>
+          <span class="text-right text-sm tabular-nums text-text-secondary">{{ row.total ? `${row.used} / ${row.total}` : '—' }}</span>
+          <span class="col-span-2 h-1.5 overflow-hidden rounded-pill bg-bg-subtle sm:col-span-1" aria-hidden="true"><span class="block h-full rounded-pill" :class="coverageComplete ? 'bg-success' : 'bg-warning'" :style="{ width: `${row.percent ?? 0}%` }" /></span>
+          <span class="text-right text-xs tabular-nums text-text-muted">{{ row.percent === null ? '—' : `${row.percent.toFixed(1)}%` }}</span>
+        </RouterLink>
+      </div>
+      <details v-if="coverageRows.some((row) => row.unused?.length)" class="mt-3 border-t border-border pt-3">
+        <summary class="cursor-pointer text-sm font-semibold text-primary">รายการที่ยังไม่ได้ใช้</summary>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+          <div v-for="row in coverageRows.filter((item) => item.unused?.length)" :key="row.key">
+            <h3 class="text-xs font-semibold text-text-secondary">{{ row.label }}</h3>
+            <ul class="mt-1 space-y-1">
+              <li v-for="item in row.unused" :key="item.id"><RouterLink :to="dataLocation(row.table, item.row)" class="text-sm text-primary underline">{{ item.name }}</RouterLink></li>
+            </ul>
+          </div>
         </div>
-        <div
-          data-testid="card-clashes"
-          class="rounded-card border p-4 shadow-card"
-          :class="dash.cards.clashes === 0 ? 'border-success-border bg-success-bg' : 'border-error-border bg-error-bg'"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-1">
-            <span class="whitespace-nowrap text-xs font-medium text-text-secondary">คาบชน</span>
-            <span
-              class="inline-flex items-center whitespace-nowrap rounded-pill border px-1.5 py-0.5 text-[10px] font-semibold"
-              :class="dash.cards.clashes === 0 ? 'border-success-border bg-bg-surface text-success' : 'border-error-border bg-bg-surface text-error'"
-            >
-              {{ dash.cards.clashes === 0 ? '✓ ผ่านกฎครบ' : 'พบข้อขัดแย้ง' }}
-            </span>
+      </details>
+    </section>
+    <p v-else class="rounded-card border border-border bg-bg-surface p-4 text-sm text-text-muted">ยังไม่มีผลการจัดตาราง</p>
+
+    <section data-testid="lookup-panel" class="min-w-0 rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5">
+      <div class="mb-4"><h2 class="font-bold text-text-primary">ดูข้อมูลรายกลุ่ม / ห้อง / ครู</h2><p class="text-xs text-text-muted">เลือกหัวข้อเพื่อดูชั่วโมงและตารางเฉพาะรายการ</p></div>
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div class="grid grid-cols-3 gap-1 rounded-ctrl bg-bg-subtle p-1" role="group" aria-label="ประเภทข้อมูล">
+          <button v-for="choice in [{key:'group',label:'กลุ่มเรียน'},{key:'room',label:'ห้อง'},{key:'teacher',label:'ครู'}]" :key="choice.key" type="button" :aria-pressed="lookupView === choice.key" @click="selectLookup(choice.key, lookupKey)"
+            class="min-h-[40px] rounded-ctrl px-3 text-sm" :class="lookupView === choice.key ? 'bg-bg-surface font-semibold text-text-primary shadow-xs' : 'text-text-secondary'">{{ choice.label }}</button>
+        </div>
+        <select v-model="lookupKey" aria-label="เลือกรายการดูข้อมูล" class="min-h-[44px] w-full rounded-ctrl border border-border-strong bg-bg-surface px-3 text-sm sm:flex-1">
+          <option v-for="item in lookupOptions" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
+      </div>
+      <div v-if="isSuccess && selectedLookup" class="mt-4 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div><h3 class="font-bold text-text-primary">{{ selectedLookup.name }}</h3><p v-if="lookupView === 'teacher' && lookupDepartment" class="text-xs text-text-muted">{{ lookupDepartment }}</p></div>
+          <div class="flex flex-wrap gap-2">
+            <RouterLink :to="timetableLocation()" class="inline-flex min-h-[40px] items-center rounded-ctrl border border-border-strong px-3 text-sm font-semibold text-primary">เปิดตารางเต็ม</RouterLink>
+            <RouterLink :to="dataLocation(LOOKUP_TABLES[lookupView], Object.keys(result[lookupView === 'group' ? 'groups' : lookupView === 'teacher' ? 'teachers' : 'rooms']).indexOf(lookupKey) + 2)" class="inline-flex min-h-[40px] items-center rounded-ctrl border border-border-strong px-3 text-sm font-semibold text-primary">ดู/แก้ข้อมูล</RouterLink>
           </div>
-          <div class="mt-1 text-3xl font-bold leading-tight tracking-tight tabular-nums" :class="dash.cards.clashes === 0 ? 'text-success' : 'text-error'">{{ dash.cards.clashes }}</div>
-          <div class="mt-1 text-xs" :class="dash.cards.clashes === 0 ? 'text-success' : 'text-error'">
-            {{ dash.cards.clashes === 0 ? 'ผ่านกฎบังคับครบ' : 'ต้องตรวจสอบ' }}
-          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-6">
+          <div class="rounded-ctrl bg-bg-page p-2"><span class="block text-[11px] text-text-muted">ชั่วโมง/สัปดาห์</span><strong class="tabular-nums">{{ lookupHours }}</strong></div>
+          <div v-for="day in lookupDayHours" :key="day.day" class="rounded-ctrl bg-bg-page p-2 text-center"><span class="block text-[11px] text-text-muted">{{ day.short }}</span><strong class="tabular-nums">{{ day.hours }}</strong></div>
+          <div v-if="lookupView === 'room'" class="rounded-ctrl bg-bg-page p-2"><span class="block text-[11px] text-text-muted">ใช้งานห้อง</span><strong class="tabular-nums">{{ lookupRoomPercent ?? '—' }}{{ lookupRoomPercent === undefined ? '' : '%' }}</strong></div>
+        </div>
+        <div class="overflow-x-auto"><TimetableGrid :result="result" :view="lookupView" :id="lookupKey" /></div>
+        <div>
+          <h4 class="text-sm font-semibold text-text-primary">รายวิชา</h4>
+          <ul v-if="lookupSubjects.length" class="mt-2 grid gap-2 sm:grid-cols-2">
+            <li v-for="subject in lookupSubjects" :key="subject.key" class="rounded-ctrl border border-border p-3 text-sm">
+              <span class="font-semibold">{{ subject.name }}</span><span class="ml-2 text-xs tabular-nums text-text-muted">{{ subject.hours }} ชม.</span>
+              <span class="mt-1 block text-xs text-text-secondary">{{ lookupView === 'group' ? 'ครู' : 'กลุ่มเรียน' }}: {{ subject.related.join('、') }}</span>
+            </li>
+          </ul>
+          <p v-else class="mt-1 text-sm text-text-muted">ไม่มีรายการสอน</p>
         </div>
       </div>
+      <p v-else class="rounded-ctrl bg-bg-page p-3 text-sm text-text-muted">ยังไม่มีผลการจัดตาราง</p>
+    </section>
 
-      <StageProgress :status="result.status" :stage="result.stage" :stages="result.stages || []" />
-
-      <section
-        v-if="isCannotSchedule"
-        data-testid="dashboard-infeasible"
-        class="rounded-card border border-error-border bg-error-bg p-5 shadow-card"
-      >
-        <h2 class="text-lg font-bold text-error">
-          {{ result.status === 'infeasible' ? 'ไม่สามารถจัดตารางให้ตรงตามเงื่อนไขทั้งหมดได้' : 'เกิดข้อผิดพลาด' }}
-        </h2>
-        <p class="mt-1 text-sm leading-relaxed text-text-secondary">
-          {{ result.status === 'infeasible'
-            ? 'ระบบตรวจสอบพบเงื่อนไขที่ขัดแย้งกันในข้อมูลนำเข้า จึงไม่สร้างตารางที่มีคาบชน กรุณาตรวจสอบและแก้ไขตามรายการด้านล่าง'
-            : 'เกิดข้อผิดพลาดระหว่างจัดตาราง กรุณาตรวจสอบรายละเอียดด้านล่างหรือลองจัดตารางใหม่อีกครั้ง' }}
-        </p>
-        <a :href="pageHref('/upload')" class="mt-4 inline-flex min-h-[44px] items-center rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:min-h-[38px]">แก้ไขไฟล์และอัปโหลดใหม่</a>
-      </section>
-
-      <template v-else-if="isSuccess && dash">
+    <template v-if="isSuccess && dash">
+      <h2 class="text-lg font-bold text-text-primary">รายละเอียด</h2>
         <section class="min-w-0 rounded-card border border-border bg-bg-surface p-4 shadow-card sm:p-5">
           <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
             <div>
@@ -385,8 +578,13 @@ onUnmounted(() => poller?.stop());
               <div
                 v-for="g in heat"
                 :key="g.id"
-                class="mt-1.5 grid items-center gap-1 rounded-ctrl hover:bg-bg-subtle"
+                role="button"
+                tabindex="0"
+                class="mt-1.5 grid cursor-pointer items-center gap-1 rounded-ctrl hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-primary"
                 style="grid-template-columns: minmax(84px,1.8fr) repeat(5, minmax(30px,1fr)) minmax(44px,0.9fr)"
+                @click="selectLookup('group', g.id)"
+                @keydown.enter.prevent="selectLookup('group', g.id)"
+                @keydown.space.prevent="selectLookup('group', g.id)"
               >
                 <div class="py-1">
                   <div class="font-semibold text-text-primary">{{ g.name }}</div>
@@ -406,9 +604,6 @@ onUnmounted(() => poller?.stop());
             </div>
           </section>
         </div>
-      </template>
-
-      <IssueList :issues="result.issues || []" />
     </template>
   </div>
 </template>

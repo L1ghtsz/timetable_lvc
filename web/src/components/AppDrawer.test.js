@@ -36,6 +36,8 @@ describe('AppDrawer', () => {
     const dataNav = w.get('[data-testid="nav-data"]');
     expect(dataNav.text()).toBe('ข้อมูล');
     expect(dataNav.attributes('href')).toBe('/data');
+    expect(w.get('#app-drawer nav a[aria-current="page"]').text()).toContain('หน้าหลัก');
+    expect(w.get('#app-drawer nav a[aria-current="page"]').text()).toBe('หน้าหลัก');
 
     // Open and close via backdrop
     await menuBtn.trigger('click');

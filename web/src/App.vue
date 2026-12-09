@@ -10,8 +10,8 @@ const drawerOpen = ref(false);
 const menuBtnRef = ref(null);
 
 const TITLES = {
-  home: 'แดชบอร์ด',
-  dashboard: 'แดชบอร์ด',
+  home: 'หน้าหลัก',
+  dashboard: 'หน้าหลัก',
   upload: 'อัปโหลดและจัดตาราง',
   data: 'ข้อมูลสำหรับจัดตาราง',
   'data-home': 'ข้อมูลสำหรับจัดตาราง',
@@ -55,22 +55,6 @@ async function closeDrawer() {
           <span class="truncate text-sm font-semibold text-text-primary">{{ pageTitle }}</span>
         </div>
 
-        <div class="flex shrink-0 items-center gap-2">
-          <RouterLink
-            v-if="route.name !== 'upload'"
-            :to="linkTo('/upload')"
-            class="hidden min-h-[38px] items-center rounded-ctrl border border-border-strong bg-bg-surface px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:inline-flex"
-          >
-            อัปโหลดไฟล์
-          </RouterLink>
-          <RouterLink
-            v-if="activeJobId && route.name !== 'timetable'"
-            :to="linkTo(`/jobs/${activeJobId}`)"
-            class="inline-flex min-h-[38px] items-center rounded-ctrl border border-border-strong bg-bg-surface px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            ดูตารางสอน
-          </RouterLink>
-        </div>
       </header>
 
       <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">

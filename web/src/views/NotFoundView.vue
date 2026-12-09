@@ -14,7 +14,7 @@ import { isMock } from '../api.js';
       :to="{ path: '/', query: isMock() ? { mock: '1' } : {} }"
       class="mt-6 inline-flex min-h-[44px] items-center rounded-ctrl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
-      กลับไปหน้าแดชบอร์ด
+      กลับไปหน้าหลัก
     </RouterLink>
   </section>
 </template>

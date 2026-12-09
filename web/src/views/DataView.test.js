@@ -438,4 +438,21 @@ describe('DataView', () => {
     expect(w.text()).not.toContain('วิทยาลัย A (แก้ไขเก่า)');
     w.unmount();
   });
+
+  it('reads the selected table and row from the URL, and updates the table query on selection', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('fetch', makeDataFetch());
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/jobs/job-1/data?table=teachers&row=3');
+    await router.isReady();
+    const w = mount(DataView, { props: { id: 'job-1' }, global: { plugins: [router] } });
+    await flushPromises();
+
+    expect(w.get('[data-testid="tab-teachers"]').attributes('aria-selected')).toBe('true');
+    expect(w.get('[data-testid="data-row-3"]').classes().join(' ')).toContain('ring-warning');
+    await w.get('[data-testid="tab-rooms"]').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.query.table).toBe('rooms');
+    w.unmount();
+  });
 });

@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import {
   isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob,
   getDataSchema, getJobData, saveJobTable, createEmptyJob, exportJobExcel, startSolve,
@@ -13,6 +13,7 @@ import DataDeleteDialog from '../components/DataDeleteDialog.vue';
 
 const props = defineProps({ id: { type: String, default: '' } });
 const router = useRouter();
+const route = useRoute();
 
 const RULES_TAB = 'rules';
 const PAGE_SIZE = 20;
@@ -25,11 +26,13 @@ const validation = ref(null);
 const hadResult = ref(false);
 const staleResult = ref(false);
 let loadSeq = 0;
-const activeTab = ref(TABLE_ORDER[0]);
+const validTab = (tab) => TABLE_ORDER.includes(tab) || tab === RULES_TAB;
+const activeTab = ref(validTab(route.query.table) ? String(route.query.table) : TABLE_ORDER[0]);
 const search = ref('');
 const categoryFilter = ref('');
 const onlyProblems = ref(false);
-const page = ref(1);
+const requestedRow = Number(route.query.row);
+const page = ref(requestedRow >= 2 ? Math.floor((requestedRow - 2) / PAGE_SIZE) + 1 : 1);
 
 const loading = ref(false);
 const creating = ref(false);
@@ -142,11 +145,18 @@ const pageRangeText = computed(() => {
   return `แสดง ${start}–${end} จาก ${total} รายการ${suffix}`;
 });
 
+const focusRow = computed(() => Number(route.query.row) || 0);
+
 watch([activeTab, search, categoryFilter, onlyProblems], () => {
   page.value = 1;
 });
 watch(totalPages, (tp) => {
   if (page.value > tp) page.value = tp;
+});
+watch(() => [route.query.table, route.query.row], ([tab, row]) => {
+  if (validTab(tab) && tab !== activeTab.value) selectTab(String(tab), false);
+  const rowNumber = Number(row);
+  if (rowNumber >= 2) page.value = Math.floor((rowNumber - 2) / PAGE_SIZE) + 1;
 });
 
 const canSolve = computed(() => !!activeId.value && validation.value !== null && validation.value.ok !== false && !saving.value && !solving.value && !loading.value);
@@ -191,12 +201,18 @@ async function load(targetId) {
   }
 }
 
-function selectTab(tab) {
+function selectTab(tab, updateRoute = true) {
+  if (!validTab(tab)) return;
   activeTab.value = tab;
   search.value = '';
   categoryFilter.value = '';
   onlyProblems.value = false;
   page.value = 1;
+  if (updateRoute && route.query.table !== tab) {
+    const query = { ...route.query };
+    delete query.row;
+    router.replace({ query: { ...query, table: tab } });
+  }
 }
 
 function clearFilters() {
@@ -678,7 +694,7 @@ watch(
                 <template v-for="item in pagedRows" :key="item.index">
                   <tr
                     :data-testid="`data-row-${item.rowNum}`"
-                    :class="item.level === 'error' ? 'border-l-4 border-l-error bg-error-bg/70' : item.level === 'warning' ? 'border-l-4 border-l-warning bg-warning-bg/70' : 'hover:bg-bg-page/70'"
+                    :class="focusRow === item.rowNum ? 'bg-warning-bg ring-2 ring-inset ring-warning' : item.level === 'error' ? 'border-l-4 border-l-error bg-error-bg/70' : item.level === 'warning' ? 'border-l-4 border-l-warning bg-warning-bg/70' : 'hover:bg-bg-page/70'"
                   >
                     <td class="whitespace-nowrap px-4 py-3 align-top font-semibold tabular-nums text-text-muted">
                       <div class="flex items-center gap-1.5">

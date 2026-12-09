@@ -117,7 +117,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
           <svg class="size-[18px] shrink-0" :class="isDashboard ? 'text-text-primary' : 'text-text-muted'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 13h8V3H3v10Zm10 8h8V11h-8v10ZM3 21h8v-6H3v6Zm10-10h8V3h-8v8Z" />
           </svg>
-          <span>แดชบอร์ด</span>
+          <span>หน้าหลัก</span>
         </RouterLink>
 
         <RouterLink
