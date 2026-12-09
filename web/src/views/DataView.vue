@@ -1,12 +1,18 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
+import {
+  CalendarCog, CircleCheck, ClipboardCheck, Search, Upload, FileSpreadsheet,
+  Plus, Pencil, Trash2, X, Loader2,
+} from 'lucide-vue-next';
 import {
   isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob,
   getDataSchema, getJobData, saveJobTable, createEmptyJob, exportJobExcel, startSolve,
 } from '../api.js';
 import { goTo } from '../nav.js';
 import { TABLE_ORDER, TABLE_FILTERS, tableLabel, findReferences, rowSummary, refNames } from '../dataRules.js';
+import { updateJobCounts, clearJobMeta } from '../jobStore.js';
+import { useToast } from '../toast.js';
 import IssueList from '../components/IssueList.vue';
 import DataRowDialog from '../components/DataRowDialog.vue';
 import DataDeleteDialog from '../components/DataDeleteDialog.vue';
@@ -14,6 +20,8 @@ import DataDeleteDialog from '../components/DataDeleteDialog.vue';
 const props = defineProps({ id: { type: String, default: '' } });
 const router = useRouter();
 const route = useRoute();
+const toast = useToast();
+const solveBtnRef = ref(null);
 
 const RULES_TAB = 'rules';
 const PAGE_SIZE = 20;
@@ -221,10 +229,16 @@ async function load(targetId) {
       page.value = Math.min(totalPages.value, Math.floor(focusRow.value / PAGE_SIZE) + 1);
     }
     setLastJob(activeId.value);
+    updateJobCounts(activeId.value, tables.value, validation.value);
+    if (route.query.focus === 'solve') {
+      await nextTick();
+      solveBtnRef.value?.focus();
+    }
   } catch (err) {
     if (seq !== loadSeq) return;
     if (isLostJob(err)) {
       forgetLastJob();
+      clearJobMeta();
       activeId.value = '';
       expiredNote.value = true;
     } else {
@@ -297,6 +311,7 @@ async function persistRows(table, nextRows) {
     tables.value = res.tables || { ...tables.value, [table]: nextRows };
     validation.value = res.validation || { ok: true, errors: [], warnings: [] };
     if (hadResult.value) staleResult.value = true;
+    updateJobCounts(activeId.value, tables.value, validation.value);
     return true;
   } catch (err) {
     if (seq !== loadSeq) return false;
@@ -325,9 +340,12 @@ async function onSaveRow(normalizedRow) {
     if (ok) {
       rowDialogOpen.value = false;
       if (isAdd && !isFiltered.value) page.value = totalPages.value;
+      toast.success(isAdd ? `เพิ่ม${currentLabel.value}แล้ว` : 'บันทึกแล้ว');
     }
   } catch (err) {
-    rowDialogError.value = err.status === 409 ? BUSY_SOLVE_MSG : err.message;
+    const msg = err.status === 409 ? BUSY_SOLVE_MSG : err.message;
+    rowDialogError.value = msg;
+    toast.error(`บันทึกไม่สำเร็จ: ${msg}`);
   }
 }
 
@@ -336,9 +354,14 @@ async function onConfirmDelete() {
   const next = currentRows.value.filter((_, idx) => idx !== deleteIndex.value);
   try {
     const ok = await persistRows(activeTab.value, next);
-    if (ok) deleteDialogOpen.value = false;
+    if (ok) {
+      deleteDialogOpen.value = false;
+      toast.success('ลบแล้ว');
+    }
   } catch (err) {
-    deleteError.value = err.status === 409 ? BUSY_SOLVE_MSG : err.message;
+    const msg = err.status === 409 ? BUSY_SOLVE_MSG : err.message;
+    deleteError.value = msg;
+    toast.error(`บันทึกไม่สำเร็จ: ${msg}`);
   }
 }
 
@@ -366,9 +389,12 @@ async function onExportExcel() {
   pageError.value = '';
   try {
     await exportJobExcel(activeId.value);
+    toast.success('ดาวน์โหลดแล้ว');
   } catch (err) {
+    toast.error('ดาวน์โหลดไม่สำเร็จ');
     if (isLostJob(err)) {
       forgetLastJob();
+      clearJobMeta();
       activeId.value = '';
       expiredNote.value = true;
     } else {
@@ -384,6 +410,7 @@ async function onSolve() {
   pageError.value = '';
   try {
     await startSolve(activeId.value);
+    toast.info('เริ่มจัดตารางแล้ว');
     goTo(router, `/jobs/${activeId.value}/dashboard`);
   } catch (err) {
     if (err.status === 409) {
@@ -392,10 +419,12 @@ async function onSolve() {
     }
     if (isLostJob(err)) {
       forgetLastJob();
+      clearJobMeta();
       activeId.value = '';
       expiredNote.value = true;
     } else {
       pageError.value = err.message;
+      toast.error(`จัดตารางไม่สำเร็จ: ${err.message}`);
     }
   } finally {
     solving.value = false;
@@ -413,6 +442,12 @@ watch(
     if (target !== activeId.value) load(target);
   },
 );
+watch(() => route.query.focus, async (focus) => {
+  if (focus === 'solve') {
+    await nextTick();
+    solveBtnRef.value?.focus();
+  }
+});
 </script>
 
 <template>
@@ -432,10 +467,12 @@ watch(
                 พบข้อผิดพลาด {{ errorCount }} ข้อ<template v-if="warningCount"> · คำเตือน {{ warningCount }} ข้อ</template>
               </template>
               <template v-else-if="warningCount">
-                ✓ ผ่านการตรวจทั้งหมด พร้อมจัดตาราง (คำเตือน {{ warningCount }} ข้อ)
+                <CircleCheck class="mr-1 size-3.5" :stroke-width="2" aria-hidden="true" />
+                <span>ผ่านการตรวจทั้งหมด พร้อมจัดตาราง (คำเตือน {{ warningCount }} ข้อ)</span>
               </template>
               <template v-else>
-                ✓ ผ่านการตรวจทั้งหมด พร้อมจัดตาราง
+                <CircleCheck class="mr-1 size-3.5" :stroke-width="2" aria-hidden="true" />
+                <span>ผ่านการตรวจทั้งหมด พร้อมจัดตาราง</span>
               </template>
             </span>
           </div>
@@ -446,13 +483,16 @@ watch(
 
         <button
           v-if="activeId"
+          ref="solveBtnRef"
           type="button"
           data-testid="data-solve-btn"
-          class="min-h-[44px] w-full shrink-0 rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px] sm:w-auto"
+          class="btn-primary w-full shrink-0 sm:w-auto"
           :disabled="!canSolve"
           @click="onSolve"
         >
-          {{ solving ? 'กำลังเริ่มจัดตาราง…' : 'ตรวจและจัดตาราง' }}
+          <Loader2 v-if="solving" class="size-[18px] animate-spin" :stroke-width="2" aria-hidden="true" />
+          <CalendarCog v-else class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+          <span>{{ solving ? 'กำลังเริ่มจัดตาราง…' : staleResult ? 'จัดตารางใหม่' : 'เริ่มจัดตาราง' }}</span>
         </button>
       </div>
     </header>
@@ -478,11 +518,8 @@ watch(
       data-testid="data-empty"
       class="flex flex-col items-center justify-center rounded-card border border-border bg-bg-surface px-6 py-10 text-center shadow-card sm:p-12"
     >
-      <div class="mb-4 flex size-12 items-center justify-center rounded-full bg-bg-subtle text-text-secondary" aria-hidden="true">
-        <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <ellipse cx="12" cy="5" rx="9" ry="3" />
-          <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3" />
-        </svg>
+      <div class="mb-4 flex size-12 items-center justify-center rounded-full bg-bg-subtle text-ink" aria-hidden="true">
+        <ClipboardCheck class="size-6" :stroke-width="2" aria-hidden="true" />
       </div>
       <p v-if="expiredNote" class="mb-3 rounded-ctrl border border-warning-border bg-warning-bg px-3 py-1.5 text-sm text-warning">
         งานเดิมหมดอายุแล้ว กรุณาอัปโหลดไฟล์ใหม่หรือเริ่มจากข้อมูลว่าง
@@ -494,18 +531,20 @@ watch(
       <div class="mt-6 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
         <RouterLink
           :to="uploadTo"
-          class="inline-flex min-h-[48px] items-center justify-center rounded-ctrl bg-primary px-6 py-3 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          class="btn-primary"
         >
-          อัปโหลดไฟล์
+          <Upload class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+          <span>นำเข้าไฟล์</span>
         </RouterLink>
         <button
           type="button"
           data-testid="create-empty-btn"
-          class="inline-flex min-h-[48px] items-center justify-center rounded-ctrl border border-border-strong bg-bg-surface px-6 py-3 text-sm font-semibold text-text-primary hover:bg-bg-subtle disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          class="btn-secondary"
           :disabled="creating"
           @click="onCreateEmpty"
         >
-          {{ creating ? 'กำลังสร้างงานใหม่…' : 'เริ่มจากข้อมูลว่าง' }}
+          <Plus class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+          <span>{{ creating ? 'กำลังสร้างงานใหม่…' : 'เริ่มจากข้อมูลว่าง' }}</span>
         </button>
       </div>
     </section>
@@ -578,7 +617,7 @@ watch(
             </li>
             <li>
               <strong class="text-text-primary">ก้อนคาบต่อเนื่อง:</strong> ทฤษฎี+ปฏิบัติเรียนติดกันเป็นก้อนเดียว ห้ามข้ามพักเที่ยง
-              (สูงสุด 4 ชม./ก้อน; ถ้า 5–8 ชม. ระบบแบ่งเป็น 5→3+2, 6→3+3, 7→4+3, 8→4+4 และวางคนละวัน; เกิน 8 ชม. ไม่รองรับ)
+              (สูงสุด 4 ชม./ก้อน; ถ้า 5–8 ชม. ระบบแบ่งเป็น 5 เป็น 3+2, 6 เป็น 3+3, 7 เป็น 4+3, 8 เป็น 4+4 และวางคนละวัน; เกิน 8 ชม. ไม่รองรับ)
             </li>
           </ul>
         </section>
@@ -631,17 +670,14 @@ watch(
           <div class="flex flex-col gap-3 border-b border-border p-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
             <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <div class="relative w-full sm:w-64">
-                <svg class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <circle cx="11" cy="11" r="7" />
-                  <path stroke-linecap="round" d="m20 20-3.5-3.5" />
-                </svg>
+                <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted" :stroke-width="2" aria-hidden="true" />
                 <input
                   v-model="search"
                   type="search"
                   data-testid="table-search"
                   placeholder="ค้นหาในตารางนี้..."
                   aria-label="ค้นหาในตารางนี้"
-                  class="min-h-[44px] w-full rounded-ctrl border border-border bg-bg-page py-2 pr-3 pl-9 text-sm text-text-primary placeholder:text-text-muted focus:border-primary focus:bg-bg-surface focus:outline-none sm:min-h-[38px]"
+                  class="min-h-[44px] w-full rounded-ctrl border border-border-field bg-surface py-2 pr-3 pl-9 text-sm text-text-primary placeholder:text-text-muted focus:border-ink focus:outline-none sm:min-h-[40px]"
                 />
               </div>
 
@@ -651,7 +687,7 @@ watch(
                 :data-testid="`filter-${filter.key}`"
                 :aria-label="filter.label"
                 :value="filterValue(filter)"
-                class="min-h-[44px] w-full rounded-ctrl border border-border bg-bg-page px-3 py-2 text-sm text-text-primary focus:border-primary focus:bg-bg-surface focus:outline-none sm:min-h-[38px] sm:w-auto"
+                class="min-h-[44px] w-full rounded-ctrl border border-border-field bg-surface px-3 py-2 text-sm text-text-primary focus:border-ink focus:outline-none sm:min-h-[40px] sm:w-auto"
                 @change="setFilter(filter.key, $event.target.value)"
               >
                 <option value="">ทุก{{ filter.label }}</option>
@@ -662,10 +698,11 @@ watch(
                 v-if="isFiltered"
                 type="button"
                 data-testid="clear-table-filters"
-                class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-bg-subtle sm:min-h-[38px]"
+                class="btn-secondary"
                 @click="clearFilters"
               >
-                ล้างตัวกรอง
+                <X class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+                <span>ล้างตัวกรอง</span>
               </button>
 
               <button
@@ -684,26 +721,30 @@ watch(
             <div class="flex flex-wrap items-center gap-2">
               <RouterLink
                 :to="uploadTo"
-                class="inline-flex min-h-[44px] items-center rounded-ctrl border border-border-strong bg-bg-surface px-3.5 py-2 text-sm font-medium text-text-primary hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
+                class="btn-secondary"
               >
-                นำเข้าไฟล์
+                <Upload class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+                <span>นำเข้าไฟล์</span>
               </RouterLink>
               <button
                 type="button"
                 data-testid="export-excel-btn"
-                class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3.5 py-2 text-sm font-medium text-text-primary hover:bg-bg-subtle disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
+                class="btn-secondary"
                 :disabled="exporting || loading"
                 @click="onExportExcel"
               >
-                {{ exporting ? 'กำลังสร้างไฟล์…' : 'ส่งออก Excel' }}
+                <Loader2 v-if="exporting" class="size-[18px] animate-spin" :stroke-width="2" aria-hidden="true" />
+                <FileSpreadsheet v-else class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+                <span>{{ exporting ? 'กำลังสร้างไฟล์…' : 'ส่งออก Excel' }}</span>
               </button>
               <button
                 type="button"
                 data-testid="add-row-btn"
-                class="min-h-[44px] rounded-ctrl bg-primary px-3.5 py-2 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
+                class="btn-secondary"
                 @click="openAdd"
               >
-                + เพิ่ม{{ currentLabel }}
+                <Plus class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+                <span>เพิ่ม{{ currentLabel }}</span>
               </button>
             </div>
           </div>
@@ -752,7 +793,7 @@ watch(
                 <template v-for="item in pagedRows" :key="item.index">
                   <tr
                     :data-testid="`data-row-${item.rowNum}`"
-                    :class="focusRow === item.index ? 'bg-warning-bg ring-2 ring-inset ring-warning' : item.level === 'error' ? 'border-l-4 border-l-error bg-error-bg/70' : item.level === 'warning' ? 'border-l-4 border-l-warning bg-warning-bg/70' : 'hover:bg-bg-page/70'"
+                    :class="focusRow === item.index ? 'border-l-4 border-l-ink bg-ink-soft/80' : item.level === 'error' ? 'border-l-4 border-l-error bg-error-bg/70 hover:bg-ink-soft/60' : item.level === 'warning' ? 'border-l-4 border-l-warning bg-warning-bg/70 hover:bg-ink-soft/60' : 'hover:bg-ink-soft/60'"
                   >
                     <td class="whitespace-nowrap px-4 py-3 align-top font-semibold tabular-nums text-text-muted">
                       <div class="flex items-center gap-1.5">
@@ -794,18 +835,20 @@ watch(
                         <button
                           type="button"
                           :data-testid="`edit-row-${item.rowNum}`"
-                          class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3 py-1 text-xs font-medium text-text-primary hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[34px]"
+                          class="btn-secondary !min-h-[34px] !px-2.5 !py-1 !text-xs"
                           @click="openEdit(item.index)"
                         >
-                          แก้ไข
+                          <Pencil class="size-3.5" :stroke-width="2" aria-hidden="true" />
+                          <span>แก้ไข</span>
                         </button>
                         <button
                           type="button"
                           :data-testid="`delete-row-${item.rowNum}`"
-                          class="min-h-[44px] rounded-ctrl border border-error-border bg-bg-surface px-3 py-1 text-xs font-medium text-error hover:bg-error-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[34px]"
+                          class="btn-danger !min-h-[34px] !px-2.5 !py-1 !text-xs"
                           @click="openDelete(item.index)"
                         >
-                          ลบ
+                          <Trash2 class="size-3.5" :stroke-width="2" aria-hidden="true" />
+                          <span>ลบ</span>
                         </button>
                       </div>
                     </td>

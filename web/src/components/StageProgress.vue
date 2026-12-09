@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { CircleCheck } from 'lucide-vue-next';
 
 const props = defineProps({
   status: { type: String, default: '' },
@@ -61,7 +62,8 @@ const badgeClass = computed(() => {
         class="inline-flex items-center gap-1 rounded-pill border px-2.5 py-0.5 text-xs font-semibold"
         :class="badgeClass"
       >
-        <template v-if="status === 'optimal' || status === 'feasible'">✓ </template>{{ statusLabel }}
+        <CircleCheck v-if="status === 'optimal' || status === 'feasible'" class="size-3.5" :stroke-width="2" aria-hidden="true" />
+        <span>{{ statusLabel }}</span>
       </span>
     </div>
 

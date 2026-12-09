@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { Trash2, Loader2 } from 'lucide-vue-next';
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -70,7 +71,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
     aria-labelledby="delete-dialog-title"
     @click.self="close"
   >
-    <div ref="dialogRef" class="w-full max-w-lg rounded-card border border-border bg-bg-surface p-5 shadow-card">
+    <div ref="dialogRef" class="w-full max-w-lg rounded-card border border-border bg-surface p-5 shadow-float">
       <template v-if="references.length">
         <h2 id="delete-dialog-title" class="text-lg font-bold text-error">ยังลบแถวนี้ไม่ได้</h2>
         <p class="mt-2 text-sm text-text-secondary">
@@ -88,10 +89,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
             <button
               type="button"
               :data-testid="`jump-${ref.table}`"
-              class="min-h-[44px] rounded-ctrl border border-primary-border bg-bg-surface px-3 py-1 text-xs font-semibold text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[36px]"
+              class="btn-secondary text-xs"
               @click="emit('jump', ref.table)"
             >
-              ไปที่แท็บนี้ →
+              ไปที่แท็บนี้
             </button>
           </li>
         </ul>
@@ -100,7 +101,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
             ref="okBtnRef"
             type="button"
             data-testid="delete-dialog-ok"
-            class="min-h-[44px] rounded-ctrl bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            class="btn-primary"
             @click="close"
           >
             เข้าใจแล้ว
@@ -120,7 +121,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
           <button
             ref="cancelBtnRef"
             type="button"
-            class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-semibold text-text-secondary hover:bg-bg-subtle disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            class="btn-secondary"
             :disabled="saving"
             @click="close"
           >
@@ -129,11 +130,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
           <button
             type="button"
             data-testid="delete-dialog-confirm"
-            class="min-h-[44px] rounded-ctrl bg-error px-5 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            class="btn-danger-solid"
             :disabled="saving"
             @click="emit('confirm')"
           >
-            {{ saving ? 'กำลังลบ…' : 'ลบแถวนี้' }}
+            <Loader2 v-if="saving" class="size-[18px] animate-spin" :stroke-width="2" aria-hidden="true" />
+            <Trash2 v-else class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+            <span>{{ saving ? 'กำลังลบ…' : 'ลบแถวนี้' }}</span>
           </button>
         </div>
       </template>

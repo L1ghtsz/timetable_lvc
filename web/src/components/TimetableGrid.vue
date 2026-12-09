@@ -72,13 +72,15 @@ const rows = computed(() =>
         </colgroup>
         <thead>
           <tr>
-            <th class="day-head sticky left-0 z-20 min-w-[4.75rem] shadow-[2px_0_4px_rgba(15,23,42,0.06)]">วัน</th>
+            <th class="corner-head sticky left-0 z-20 min-w-[5rem] shadow-[2px_0_4px_rgba(15,23,54,0.12)]">วัน</th>
             <template v-for="p in result.periods" :key="p.period ?? 'lunch'">
               <th v-if="p.type === 'lunch'" class="lunch-head whitespace-nowrap">
-                พักเที่ยง<br /><small class="tabular-nums">12–13</small>
+                <span class="block font-bold">พักเที่ยง</span>
+                <small class="block text-xs font-normal text-white/80 tabular-nums">12–13</small>
               </th>
-              <th v-else class="whitespace-nowrap">
-                คาบ {{ p.period }}<br /><small class="tabular-nums">{{ p.start_time }}–{{ p.end_time }}</small>
+              <th v-else class="period-head whitespace-nowrap">
+                <span class="block font-bold">คาบ {{ p.period }}</span>
+                <small class="block text-xs font-normal text-white/80 tabular-nums">{{ p.start_time }}–{{ p.end_time }}</small>
               </th>
             </template>
           </tr>
@@ -86,13 +88,13 @@ const rows = computed(() =>
         <tbody>
           <tr v-for="row in rows" :key="row.day">
             <th
-              class="day-head sticky left-0 z-10 min-w-[4.75rem] whitespace-nowrap shadow-[2px_0_4px_rgba(15,23,42,0.06)]"
-              :style="DAY_STRIPE[row.day] ? { boxShadow: `inset 4px 0 0 ${DAY_STRIPE[row.day]}, 2px 0 4px rgba(15,23,42,0.06)` } : undefined"
+              class="day-head sticky left-0 z-10 min-w-[5rem] whitespace-nowrap shadow-[2px_0_4px_rgba(15,23,54,0.08)]"
+              :style="DAY_STRIPE[row.day] ? { boxShadow: `inset 6px 0 0 ${DAY_STRIPE[row.day]}, 2px 0 4px rgba(15,23,54,0.08)` } : undefined"
             >
               {{ row.day }}
             </th>
             <template v-for="(c, i) in row.cells" :key="i">
-              <td v-if="c.kind === 'lunch'" class="cell-lunch"></td>
+              <td v-if="c.kind === 'lunch'" class="cell-lunch">พักเที่ยง</td>
               <td v-else-if="c.kind === 'empty'" class="cell-empty">—</td>
               <td
                 v-else

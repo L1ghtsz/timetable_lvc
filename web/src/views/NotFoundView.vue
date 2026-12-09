@@ -1,4 +1,5 @@
 <script setup>
+import { House } from 'lucide-vue-next';
 import { isMock } from '../api.js';
 </script>
 
@@ -12,9 +13,10 @@ import { isMock } from '../api.js';
     <p class="mt-2 text-sm text-text-secondary">ลิงก์นี้อาจไม่ถูกต้องหรือถูกย้ายไปแล้ว</p>
     <RouterLink
       :to="{ path: '/', query: isMock() ? { mock: '1' } : {} }"
-      class="mt-6 inline-flex min-h-[44px] items-center rounded-ctrl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      class="btn-primary mt-6"
     >
-      กลับไปหน้าหลัก
+      <House class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+      <span>กลับไปหน้าหลัก</span>
     </RouterLink>
   </section>
 </template>

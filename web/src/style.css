@@ -1,35 +1,90 @@
 @import "tailwindcss";
 
 @font-face {
+  font-family: "IBM Plex Sans Thai";
+  src: url("/fonts/IBMPlexSansThai-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC;
+}
+@font-face {
+  font-family: "IBM Plex Sans Thai";
+  src: url("/fonts/IBMPlexSansThai-Latin-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans Thai";
+  src: url("/fonts/IBMPlexSansThai-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC;
+}
+@font-face {
+  font-family: "IBM Plex Sans Thai";
+  src: url("/fonts/IBMPlexSansThai-Latin-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans Thai";
+  src: url("/fonts/IBMPlexSansThai-SemiBold.woff2") format("woff2");
+  font-weight: 600 700;
+  font-display: swap;
+  unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC;
+}
+@font-face {
+  font-family: "IBM Plex Sans Thai";
+  src: url("/fonts/IBMPlexSansThai-Latin-SemiBold.woff2") format("woff2");
+  font-weight: 600 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
   font-family: "Sarabun";
   src: url("/fonts/Sarabun-Regular.ttf") format("truetype");
   font-weight: 400;
+  font-display: swap;
 }
 @font-face {
   font-family: "Sarabun";
   src: url("/fonts/Sarabun-Bold.ttf") format("truetype");
   font-weight: 600 700;
+  font-display: swap;
 }
 
-/* Tokens from KAREN's Preline Admin Dashboard look (docs/superpowers/specs/2026-12-09-preline-look.md §2). */
+/* Navy / Black / White design tokens (docs/superpowers/specs/2026-12-09-look-and-flow.md §2). */
 @theme {
-  /* Brand & Interactive */
-  --color-primary: #2563EB;
-  --color-primary-hover: #1D4ED8;
-  --color-primary-soft: #EFF6FF;
-  --color-primary-border: #BFDBFE;
+  /* Brand & Interactive (Navy) */
+  --color-ink: #1F2D5C;
+  --color-ink-hover: #16214A;
+  --color-ink-press: #0F1736;
+  --color-ink-active: #34447A;
+  --color-ink-soft: #E8EBF3;
+
+  --color-primary: var(--color-ink);
+  --color-primary-hover: var(--color-ink-hover);
+  --color-primary-soft: var(--color-ink-soft);
+  --color-primary-border: var(--color-ink);
 
   /* Surfaces & Structural Borders */
-  --color-bg-page: #F9FAFB;
+  --color-bg-page: #F5F6F8;
+  --color-surface: #FFFFFF;
   --color-bg-surface: #FFFFFF;
-  --color-bg-subtle: #F3F4F6;
-  --color-border: #E5E7EB;
-  --color-border-strong: #D1D5DB;
+  --color-bg-subtle: #EDF0F5;
+  --color-border: #DCE2EA;
+  --color-border-field: #8A94A6;
+  --color-border-strong: #8A94A6;
 
   /* Ink / Typography */
-  --color-text-primary: #111827;
-  --color-text-secondary: #4B5563;
-  --color-text-muted: #6B7280;
+  --color-text: #111418;
+  --color-text-primary: #111418;
+  --color-text-secondary: #4B5260;
+  --color-text-muted: #4B5260;
+  --color-sidebar-error: #F87171;
+  --color-sidebar-focus: #FFFFFF;
 
   /* Semantic Status */
   --color-success: #15803D;
@@ -57,9 +112,9 @@
   --color-block-bg: #FFFFFF;
   --color-block-border: #CBD5E1;
   --color-block-hover: #F8FAFF;
-  --color-block-accent: #1D4ED8;
+  --color-block-accent: #1F2D5C;
 
-  /* Wednesday 14:00-16:00 Activity Cell (distinct emerald/teal workshop band) */
+  /* Wednesday 14:00-16:00 Activity Cell */
   --color-activity-bg: #ECFDF5;
   --color-activity-border: #A7F3D0;
   --color-activity-accent: #059669;
@@ -71,48 +126,195 @@
   --color-lock-border: #FCD34D;
   --color-lock-text: #92400E;
 
-  /* Thai Weekday Accent Stripes (4px left edge on Day column only) */
+  /* Thai Weekday Accent Stripes */
   --color-day-mon: #EAB308;
   --color-day-tue: #EC4899;
   --color-day-wed: #16A34A;
   --color-day-thu: #EA580C;
   --color-day-fri: #0284C7;
 
-  /* Department Data-Viz Palette (Teacher Load Chart) */
-  --color-dept-gen: #2563EB;   /* สามัญสัมพันธ์ */
-  --color-dept-aut: #D97706;   /* ช่างยนต์ */
-  --color-dept-ele: #0284C7;   /* ช่างไฟฟ้า */
-  --color-dept-bas: #6D28D9;   /* เทคนิคพื้นฐาน */
-  --color-dept-dbt: #0D9488;   /* เทคโนโลยีธุรกิจดิจิทัล */
+  /* Department Data-Viz Palette */
+  --color-dept-gen: #1F2D5C;
+  --color-dept-aut: #D97706;
+  --color-dept-ele: #0284C7;
+  --color-dept-bas: #6D28D9;
+  --color-dept-dbt: #0D9488;
 
   /* Room Utilization Tiers */
-  --color-room-high: #B45309;  /* >= 75% (ใช้งานหนาแน่น) */
-  --color-room-mid: #1D4ED8;   /* 40% - 74.9% (สมดุล) */
-  --color-room-low: #64748B;   /* < 40% (ว่างมาก) */
+  --color-room-high: #B45309;
+  --color-room-mid: #1F2D5C;
+  --color-room-low: #64748B;
 
-  /* Group Daily Hours Heatmap (5-step sequential blue scale) */
-  --color-heat-0: #F8FAFC;     /* 0 ชม. */
-  --color-heat-1: #DBEAFE;     /* 1-3 ชม. */
-  --color-heat-2: #93C5FD;     /* 4-5 ชม. */
-  --color-heat-3: #3B82F6;     /* 6-7 ชม. (text #FFFFFF) */
-  --color-heat-4: #1E3A8A;     /* 8 ชม. เต็มวัน (text #FFFFFF) */
+  /* Group Daily Hours Heatmap */
+  --color-heat-0: #F8FAFC;
+  --color-heat-1: #DBEAFE;
+  --color-heat-2: #93C5FD;
+  --color-heat-3: #3B82F6;
+  --color-heat-4: #1E3A8A;
 
   /* Typography */
-  --font-sans: "Sarabun", "Noto Sans Thai", "Leelawadee UI", "Thonburi", Tahoma, system-ui, -apple-system, sans-serif;
+  --font-sans: "IBM Plex Sans Thai", Sarabun, system-ui, sans-serif;
 
-  /* Radii & Elevation */
-  --radius-card: 14px;
-  --radius-tile: 10px;
+  /* Radii & Elevation (flat panels; shadows only on floating overlays) */
+  --radius-card: 8px;
+  --radius-tile: 8px;
   --radius-ctrl: 8px;
   --radius-pill: 9999px;
-  --shadow-card: 0 1px 2px rgba(17, 24, 39, 0.04);
-  --shadow-xs: 0 1px 1px rgba(17, 24, 39, 0.05);
+  --shadow-card: none;
+  --shadow-xs: none;
+  --shadow-float: 0 10px 25px rgba(15, 23, 54, 0.16);
 }
 
 body {
   background: var(--color-bg-page);
-  color: var(--color-text-primary);
+  color: var(--color-text);
   font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Three button levels with clear hover, press, and disabled states */
+.btn-primary,
+.btn-secondary,
+.btn-danger,
+.btn-danger-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-ctrl);
+  font-size: 15px;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, transform 150ms ease-out;
+}
+.btn-primary {
+  min-height: 44px;
+  padding: 0.5rem 1.125rem;
+  background-color: var(--color-ink);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--color-ink-hover);
+}
+.btn-primary:active:not(:disabled) {
+  background-color: var(--color-ink-press);
+  transform: scale(0.98);
+}
+
+.btn-secondary {
+  min-height: 40px;
+  padding: 0.45rem 0.9rem;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-text);
+  color: var(--color-text);
+  font-weight: 500;
+}
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-ink-soft);
+}
+.btn-secondary:active:not(:disabled) {
+  background-color: var(--color-ink-soft);
+  transform: scale(0.98);
+}
+
+.btn-danger {
+  min-height: 40px;
+  padding: 0.45rem 0.9rem;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-error);
+  color: var(--color-error);
+  font-weight: 500;
+}
+.btn-danger:hover:not(:disabled) {
+  background-color: var(--color-error-bg);
+}
+.btn-danger:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-danger-solid {
+  min-height: 44px;
+  padding: 0.5rem 1.125rem;
+  background-color: var(--color-error);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+.btn-danger-solid:hover:not(:disabled) {
+  background-color: #991B1B;
+}
+.btn-danger-solid:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-primary:disabled,
+.btn-secondary:disabled,
+.btn-danger:disabled,
+.btn-danger-solid:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.btn-danger:focus-visible,
+.btn-danger-solid:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+/* Interactive cards (only applied to clickable cards) */
+.card-interactive {
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, transform 150ms ease-out, box-shadow 150ms ease-out;
+}
+.card-interactive:hover:not(:disabled) {
+  background-color: var(--color-ink-soft);
+  border-color: var(--color-ink);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(15, 23, 54, 0.1);
+}
+.card-interactive:active:not(:disabled) {
+  transform: translateY(0);
+}
+.card-interactive:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+/* Sidebar focus ring (white 2px on navy) */
+.sidebar-focus:focus-visible {
+  outline: 2px solid var(--color-sidebar-focus);
+  outline-offset: 2px;
+}
+
+.toast-enter-active,
+.toast-leave-active {
+  transition: opacity 150ms ease-out, transform 150ms ease-out;
+}
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .btn-primary:active:not(:disabled),
+  .btn-secondary:active:not(:disabled),
+  .btn-danger:active:not(:disabled),
+  .btn-danger-solid:active:not(:disabled),
+  .card-interactive:hover:not(:disabled),
+  .card-interactive:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 .timetable th,
@@ -123,12 +325,24 @@ body {
   vertical-align: top;
 }
 .timetable thead th {
-  background: var(--color-bg-subtle);
-  color: var(--color-text-secondary);
+  background: var(--color-ink);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.16);
+  font-weight: 700;
+}
+.timetable thead th.corner-head {
+  background: var(--color-ink-press);
+  color: #FFFFFF;
+}
+.timetable thead th.lunch-head {
+  background: var(--color-ink-active);
+  color: #FFFFFF;
+  width: 4rem;
+  min-width: 4rem;
 }
 .timetable .cell-block {
-  background: var(--color-block-bg);
-  border-left: 3px solid var(--color-block-accent);
+  background: #F4F6FB;
+  border-left: 4px solid var(--color-ink);
   text-align: left;
 }
 .timetable .cell-activity {
@@ -136,15 +350,17 @@ body {
   border-left: 4px solid var(--color-activity-accent);
 }
 .timetable .cell-empty {
-  background: var(--color-empty-cell);
+  background: #FFFFFF;
   color: var(--color-text-muted);
 }
-.timetable .cell-lunch,
-.timetable .lunch-head {
-  background: repeating-linear-gradient(135deg, var(--color-lunch-bg) 0 6px, var(--color-bg-surface) 6px 12px);
-  color: var(--color-lunch-text);
-  width: 3.5rem;
-  min-width: 3.5rem;
+.timetable .cell-lunch {
+  background: #E6EAF2;
+  color: var(--color-text-secondary);
+  vertical-align: middle;
+  font-size: 12px;
+  font-weight: 600;
+  width: 4rem;
+  min-width: 4rem;
 }
 /* Fixed layout: all 8 period columns share the width equally, whatever the cell text (user, 2026-12-09). */
 .timetable {
@@ -155,7 +371,7 @@ body {
   height: 7rem;
 }
 .timetable .day-head {
-  background: var(--color-bg-subtle);
-  color: var(--color-text-primary);
+  background: var(--color-ink-soft);
+  color: var(--color-text);
   font-weight: 700;
 }

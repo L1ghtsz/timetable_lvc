@@ -3,7 +3,11 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createMemoryHistory } from 'vue-router';
 import App from '../App.vue';
 import { createAppRouter } from '../router.js';
-import { forgetLastJob } from '../api.js';
+import { forgetLastJob, setLastJob } from '../api.js';
+import { clearJobMeta, updateJobCounts } from '../jobStore.js';
+import { TABLE_ORDER } from '../dataRules.js';
+import mockData from '../mock/data.json';
+import mockResult from '../mock/result.json';
 
 vi.mock('vue-chartjs', async () => {
   const { defineComponent, h } = await import('vue');
@@ -15,12 +19,17 @@ function memoryStorage() {
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), clear: () => m.clear() };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  forgetLastJob();
+  clearJobMeta();
+});
 
 describe('AppDrawer', () => {
-  it('opens with menu button and closes with backdrop, close button, and Escape', async () => {
+  it('opens with menu button and closes with backdrop, close button, and Escape; disables steps 2-4 without a job', async () => {
     vi.stubGlobal('localStorage', memoryStorage());
     forgetLastJob();
+    clearJobMeta();
     const router = createAppRouter(createMemoryHistory());
     await router.push('/');
     await router.isReady();
@@ -32,12 +41,34 @@ describe('AppDrawer', () => {
     expect(menuBtn.attributes('aria-expanded')).toBe('false');
     expect(aside.attributes('data-open')).toBe('false');
     expect(aside.classes()).toContain('max-lg:invisible');
-    expect(w.find('[data-testid="nav-timetable-disabled"]').exists()).toBe(true);
-    const dataNav = w.get('[data-testid="nav-data"]');
-    expect(dataNav.text()).toBe('ข้อมูล');
-    expect(dataNav.attributes('href')).toBe('/data');
-    expect(w.get('#app-drawer nav a[aria-current="page"]').text()).toContain('หน้าหลัก');
-    expect(w.get('#app-drawer nav a[aria-current="page"]').text()).toBe('หน้าหลัก');
+
+    // Order of items in the sidebar
+    const navText = w.get('#app-drawer nav').text();
+    const idxHome = navText.indexOf('หน้าหลัก');
+    const idx1 = navText.indexOf('นำเข้าไฟล์');
+    const idx2 = navText.indexOf('ตรวจและแก้ข้อมูล');
+    const idx3 = navText.indexOf('จัดตาราง');
+    const idx4 = navText.indexOf('ตารางสอนและ PDF');
+    const idxTpl = navText.indexOf('ดาวน์โหลดแม่แบบ .xlsx');
+    expect(idxHome).toBeGreaterThanOrEqual(0);
+    expect(idx1).toBeGreaterThan(idxHome);
+    expect(idx2).toBeGreaterThan(idx1);
+    expect(idx3).toBeGreaterThan(idx2);
+    expect(idx4).toBeGreaterThan(idx3);
+    expect(idxTpl).toBeGreaterThan(idx4);
+
+    // Disabled steps 2, 3, 4 are focusable with aria-disabled and aria-describedby
+    for (const [testid, reasonId] of [
+      ['nav-data-disabled', 'step-2-reason'],
+      ['nav-step-3-disabled', 'step-3-reason'],
+      ['nav-timetable-disabled', 'step-4-reason'],
+    ]) {
+      const el = w.get(`[data-testid="${testid}"]`);
+      expect(el.attributes('tabindex')).toBe('0');
+      expect(el.attributes('aria-disabled')).toBe('true');
+      expect(el.attributes('aria-describedby')).toBe(reasonId);
+      expect(w.get(`#${reasonId}`).text()).toContain('นำเข้าไฟล์ก่อน');
+    }
 
     // Open and close via backdrop
     await menuBtn.trigger('click');
@@ -60,6 +91,65 @@ describe('AppDrawer', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await flushPromises();
     expect(aside.attributes('data-open')).toBe('false');
+
+    w.unmount();
+  });
+
+  it('shows data dropdown with all 9 types + rules, keyboard toggles, navigates to ?table=teachers, and updates counts on save', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const tables = structuredClone(mockData.tables);
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (url === '/api/data/schema') return new Response(JSON.stringify(mockData.schema), { status: 200 });
+      if (url.startsWith('/api/data/')) return new Response(JSON.stringify({ tables, validation: mockData.validation, has_result: true }), { status: 200 });
+      if (url.startsWith('/api/result/')) return new Response(JSON.stringify(mockResult), { status: 200 });
+      return new Response('{}', { status: 200 });
+    }));
+    setLastJob('job-1');
+
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/');
+    await router.isReady();
+    const w = mount(App, { global: { plugins: [router] } });
+    await flushPromises();
+
+    // Done marks appear for completed job
+    expect(w.find('[data-testid="step-1-done"]').text()).toContain('เสร็จแล้ว');
+    expect(w.find('[data-testid="step-4-done"]').text()).toContain('เสร็จแล้ว');
+
+    // Closed on non-data page
+    const toggle = w.get('[data-testid="data-dropdown-toggle"]');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    expect(w.find('[data-testid="data-dropdown-list"]').exists()).toBe(false);
+
+    // Enter toggles open, Escape closes, Space toggles open
+    await toggle.trigger('keydown', { key: 'Enter' });
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+    const items = w.findAll('[data-testid="data-dropdown-list"] li');
+    expect(items).toHaveLength(TABLE_ORDER.length + 1);
+    expect(w.get('[data-testid="sidebar-table-rules"]').text()).toContain('ช่วงเวลาและกฎการจัด');
+
+    await toggle.trigger('keydown', { key: 'Escape' });
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+
+    await toggle.trigger('keydown', { key: ' ' });
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+
+    // Click "ครู" -> opens ?table=teachers with ครู tab active
+    const teachersLink = w.get('[data-testid="sidebar-table-teachers"]');
+    expect(teachersLink.text()).toContain(String(tables.teachers.length));
+    await teachersLink.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.query.table).toBe('teachers');
+    expect(w.get('[data-testid="tab-teachers"]').attributes('aria-selected')).toBe('true');
+    // Dropdown stays open on data page
+    expect(w.get('[data-testid="data-dropdown-toggle"]').attributes('aria-expanded')).toBe('true');
+
+    // Counts update after save
+    const updatedTables = structuredClone(tables);
+    updatedTables.teachers.push({ 'รหัสครู': 'T99', 'ชื่อครู': 'ครูใหม่' });
+    updateJobCounts('job-1', updatedTables, mockData.validation);
+    await flushPromises();
+    expect(w.get('[data-testid="sidebar-table-teachers"]').text()).toContain(String(updatedTables.teachers.length));
 
     w.unmount();
   });

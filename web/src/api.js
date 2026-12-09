@@ -1,6 +1,7 @@
 import { reactive, ref } from 'vue';
 import mockResult from './mock/result.json';
 import mockDataTemplate from './mock/data.json';
+import { useToast } from './toast.js';
 
 export const LAST_JOB_KEY = 'lastJobId';
 export const TERMINAL = ['optimal', 'feasible', 'infeasible', 'error'];
@@ -160,6 +161,7 @@ async function request(path, init = {}, retried = false) {
   if (res.status === 401) {
     if (retried) {
       sessionStorage.removeItem('accessCode');
+      useToast().error('รหัสเข้าใช้ไม่ถูกต้อง');
       throw new ApiError(401, 'รหัสเข้าใช้งานไม่ถูกต้อง');
     }
     await askAccessCode();

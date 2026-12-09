@@ -1,8 +1,12 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
-import { pollResult, downloadFile, isLostJob, setLastJob, forgetLastJob, TERMINAL } from '../api.js';
-import { goLost, pageHref } from '../nav.js';
+import { FileDown, Upload, ClipboardCheck, CalendarCog, House } from 'lucide-vue-next';
+import { pollResult, downloadFile, isLostJob, setLastJob, forgetLastJob, TERMINAL, isMock, startSolve } from '../api.js';
+import { goLost, pageHref, formatPickerOptions } from '../nav.js';
+import { nextStep, deriveJobState } from '../nextStep.js';
+import { updateJobResult } from '../jobStore.js';
+import { useToast } from '../toast.js';
 import TimetableGrid from '../components/TimetableGrid.vue';
 import StageProgress from '../components/StageProgress.vue';
 import IssueList from '../components/IssueList.vue';
@@ -10,6 +14,7 @@ import IssueList from '../components/IssueList.vue';
 const props = defineProps({ id: { type: String, required: true } });
 const router = useRouter();
 const route = useRoute();
+const toast = useToast();
 
 const VIEWS = [
   { key: 'group', label: 'รายกลุ่มเรียน', pdfLabel: 'ดาวน์โหลด PDF กลุ่มนี้' },
@@ -24,12 +29,17 @@ const error = ref('');
 let poller = null;
 
 const isDone = computed(() => ['optimal', 'feasible'].includes(result.value?.status));
+const primaryStep = computed(() => nextStep(deriveJobState({
+  jobId: props.id,
+  fetchError: Boolean(error.value && !result.value),
+  result: result.value,
+}), 'timetable'));
 const currentViewMeta = computed(() => VIEWS.find((v) => v.key === view.value) || VIEWS[0]);
 const pickerOptions = computed(() => {
   const r = result.value;
   if (!r) return [];
   const map = view.value === 'group' ? r.groups : view.value === 'teacher' ? r.teachers : r.rooms;
-  return Object.entries(map || {}).map(([id, name]) => ({ id, name }));
+  return formatPickerOptions(map, view.value);
 });
 watch(pickerOptions, (opts) => {
   if (!opts.some((o) => o.id === selected.value)) selected.value = opts[0]?.id || '';
@@ -66,14 +76,52 @@ async function pdf(all) {
   try {
     if (all) await downloadFile(`/api/export/${props.id}.pdf?view=all`, 'timetable-all.pdf');
     else await downloadFile(`/api/export/${props.id}.pdf?view=${view.value}&id=${encodeURIComponent(selected.value)}`, `timetable-${view.value}-${selected.value}.pdf`);
+    toast.success('ดาวน์โหลดแล้ว');
   } catch (err) {
+    toast.error('ดาวน์โหลดไม่สำเร็จ');
     handle(err);
+  }
+}
+
+async function runNextStep() {
+  const step = primaryStep.value;
+  if (!step) return;
+  if (step.action === 'pdf') return pdf(true);
+  if (step.action === 'upload') return router.push({ path: '/upload', query: isMock() ? { mock: '1' } : {} });
+  if (step.action === 'data') return router.push({ path: `/jobs/${props.id}/data`, query: { ...(isMock() ? { mock: '1' } : {}), table: step.table } });
+  if (step.action === 'retry') {
+    error.value = '';
+    poller?.stop();
+    poller = pollResult(props.id, (r) => {
+      result.value = r;
+      updateJobResult(props.id, r);
+    });
+    poller.done.catch(handle);
+    return;
+  }
+  if (step.action === 'solve') {
+    try {
+      await startSolve(props.id);
+      toast.info('เริ่มจัดตารางแล้ว');
+      poller?.stop();
+      poller = pollResult(props.id, (r) => {
+        result.value = r;
+        updateJobResult(props.id, r);
+      });
+      poller.done.catch(handle);
+    } catch (err) {
+      toast.error(`จัดตารางไม่สำเร็จ: ${err.message}`);
+      handle(err);
+    }
   }
 }
 
 onMounted(() => {
   setLastJob(props.id);
-  poller = pollResult(props.id, (r) => (result.value = r));
+  poller = pollResult(props.id, (r) => {
+    result.value = r;
+    updateJobResult(props.id, r);
+  });
   poller.done.catch(handle);
 });
 onUnmounted(() => poller?.stop());
@@ -86,19 +134,34 @@ onUnmounted(() => poller?.stop());
         <h1 class="text-2xl font-bold leading-[1.35] text-text-primary">ตารางสอน</h1>
         <p v-if="result" class="text-sm text-text-secondary">ภาคเรียนที่ {{ result.semester }}/{{ result.year }} · {{ result.college_name }}</p>
       </div>
-      <a
-        v-if="isDone"
-        :href="pageHref(`/jobs/${id}/dashboard`)"
-        class="inline-flex min-h-[44px] items-center rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-semibold text-primary hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >กลับหน้าหลัก</a>
+      <div class="flex flex-wrap items-center gap-2">
+        <a
+          v-if="isDone"
+          :href="pageHref(`/jobs/${id}/dashboard`)"
+          class="btn-secondary"
+        ><House class="size-[18px]" :stroke-width="2" aria-hidden="true" /><span>กลับหน้าหลัก</span></a>
+        <button
+          v-if="primaryStep"
+          type="button"
+          data-testid="next-step-btn"
+          class="btn-primary"
+          @click="runNextStep"
+        >
+          <FileDown v-if="primaryStep.action === 'pdf'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+          <Upload v-else-if="primaryStep.action === 'upload'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+          <ClipboardCheck v-else-if="primaryStep.action === 'data'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+          <CalendarCog v-else class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+          <span>{{ primaryStep.label }}</span>
+        </button>
+      </div>
     </div>
 
     <p v-if="error" role="alert" class="rounded-ctrl border border-error-border bg-error-bg p-3 text-sm text-error">{{ error }}</p>
 
     <template v-if="result && !isDone">
-      <div v-if="result.status === 'not_started'" class="space-y-2 rounded-card border border-border bg-bg-surface p-4 shadow-card">
-        <p class="font-bold text-text-primary">ยังไม่ได้เริ่มจัดตารางสำหรับงานนี้</p>
-        <a :href="pageHref('/upload')" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary underline">ไปหน้าอัปโหลดและจัดตาราง</a>
+      <div v-if="result.status === 'not_started'" class="space-y-2 rounded-card border border-border bg-surface p-4">
+        <p class="font-bold text-text-primary">ยังไม่มีตารางสอน เริ่มจัดตารางจากข้อมูลที่นำเข้าไว้ได้เลย</p>
+        <a :href="pageHref('/upload')" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-ink underline">ไปหน้านำเข้าไฟล์</a>
       </div>
       <StageProgress v-else-if="!TERMINAL.includes(result.status)" :status="result.status" :stage="result.stage" :stages="result.stages || []" />
       <div v-else class="space-y-2">
@@ -118,8 +181,8 @@ onUnmounted(() => poller?.stop());
               role="tab"
               type="button"
               :aria-selected="view === v.key"
-              class="min-h-[40px] rounded-[6px] px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[34px]"
-              :class="view === v.key ? 'bg-bg-surface font-semibold text-text-primary shadow-xs' : 'font-medium text-text-secondary hover:text-text-primary'"
+              class="min-h-[40px] rounded-[6px] px-3 py-1.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-[34px]"
+              :class="view === v.key ? 'bg-ink font-semibold text-white' : 'font-medium text-text-secondary hover:bg-ink-soft hover:text-text'"
               @click="view = v.key"
             >
               {{ v.label }}
@@ -129,14 +192,9 @@ onUnmounted(() => poller?.stop());
           <div class="flex flex-wrap gap-2">
             <button
               type="button"
-              class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3.5 py-2 text-sm font-medium text-text-primary hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
+              class="btn-secondary"
               @click="pdf(false)"
-            >{{ currentViewMeta.pdfLabel }}</button>
-            <button
-              type="button"
-              class="min-h-[44px] rounded-ctrl bg-primary px-3.5 py-2 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
-              @click="pdf(true)"
-            >ดาวน์โหลด PDF ทั้งหมด</button>
+            ><FileDown class="size-[18px]" :stroke-width="2" aria-hidden="true" /><span>{{ currentViewMeta.pdfLabel }}</span></button>
           </div>
         </div>
 

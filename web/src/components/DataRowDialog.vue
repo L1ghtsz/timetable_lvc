@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { X, Loader2 } from 'lucide-vue-next';
 import { refForColumn, refOptions, validateRow, normalizeRow } from '../dataRules.js';
 
 const props = defineProps({
@@ -102,7 +103,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
     @click.self="close"
   >
     <form
-      class="flex max-h-[90vh] w-full max-w-lg flex-col rounded-card border border-border bg-bg-surface shadow-card"
+      class="flex max-h-[90vh] w-full max-w-lg flex-col rounded-card border border-border bg-surface shadow-float"
       novalidate
       @submit.prevent="onSubmit"
     >
@@ -111,11 +112,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
         <button
           type="button"
           aria-label="ปิดหน้าต่าง"
-          class="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-ctrl text-text-secondary hover:bg-bg-subtle disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          title="ปิดหน้าต่าง"
+          class="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-ctrl text-text-secondary hover:bg-ink-soft disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           :disabled="saving"
           @click="close"
         >
-          ×
+          <X class="size-5" :stroke-width="2" aria-hidden="true" />
         </button>
       </div>
 
@@ -207,7 +209,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
       <div class="flex justify-end gap-2 border-t border-border px-5 py-3">
         <button
           type="button"
-          class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-semibold text-text-secondary hover:bg-bg-subtle disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          class="btn-secondary"
           :disabled="saving"
           @click="close"
         >
@@ -216,10 +218,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
         <button
           type="submit"
           data-testid="row-dialog-save"
-          class="min-h-[44px] rounded-ctrl bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          class="btn-primary"
           :disabled="saving"
         >
-          {{ saving ? 'กำลังบันทึก…' : 'บันทึก' }}
+          <Loader2 v-if="saving" class="size-[18px] animate-spin" :stroke-width="2" aria-hidden="true" />
+          <span>{{ saving ? 'กำลังบันทึก…' : 'บันทึก' }}</span>
         </button>
       </div>
     </form>

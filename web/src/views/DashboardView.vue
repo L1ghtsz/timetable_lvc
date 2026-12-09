@@ -3,19 +3,27 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Chart as ChartJS, BarElement, CategoryScale, LinearScale, Tooltip, Legend } from 'chart.js';
 import { Bar } from 'vue-chartjs';
 import { useRouter, useRoute } from 'vue-router';
-import { pollResult, isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob, downloadFile, getJobData } from '../api.js';
-import { goLost, pageHref } from '../nav.js';
+import {
+  Upload, ClipboardCheck, CalendarCog, CalendarDays, FileDown, CircleCheck,
+  CircleX, Info, X, Loader2,
+} from 'lucide-vue-next';
+import { pollResult, isMock, isLostJob, setLastJob, syncLastJob, forgetLastJob, downloadFile, getJobData, startSolve } from '../api.js';
+import { goLost } from '../nav.js';
 import { TABLE_ORDER, filterEntries } from '../dataRules.js';
+import { nextStep, deriveJobState } from '../nextStep.js';
+import { updateJobCounts, updateJobResult, clearJobMeta } from '../jobStore.js';
+import { useToast } from '../toast.js';
 import StageProgress from '../components/StageProgress.vue';
 import IssueList from '../components/IssueList.vue';
 import TimetableGrid from '../components/TimetableGrid.vue';
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend);
-ChartJS.defaults.font.family = '"Sarabun", "Noto Sans Thai", "Leelawadee UI", sans-serif';
+ChartJS.defaults.font.family = '"IBM Plex Sans Thai", Sarabun, system-ui, sans-serif';
 
 const props = defineProps({ id: { type: String, default: '' } });
 const router = useRouter();
 const route = useRoute();
+const toast = useToast();
 const activeId = ref('');
 const result = ref(null);
 const dataTables = ref({});
@@ -252,6 +260,12 @@ const isSuccess = computed(() => ['optimal', 'feasible'].includes(result.value?.
 const isCannotSchedule = computed(() => result.value?.status === 'infeasible' || result.value?.status === 'error');
 const isNotStarted = computed(() => result.value?.status === 'not_started');
 const firstIssueTable = computed(() => result.value?.issues?.find((issue) => TABLE_ORDER.includes(issue.table))?.table || 'student_groups');
+const primaryStep = computed(() => nextStep(deriveJobState({
+  jobId: activeId.value,
+  expired: expiredNote.value,
+  fetchError: Boolean(error.value && !result.value),
+  result: result.value,
+}), 'home'));
 const coveragePercent = (used, total) => Math.floor(used * 1000 / total) / 10;
 
 const summaryCards = computed(() => SUMMARY_TOPICS.map((topic) => ({
@@ -402,6 +416,7 @@ watch(lookupOptions, (options) => {
 function handle(err) {
   if (isLostJob(err)) {
     forgetLastJob();
+    clearJobMeta();
     result.value = null;
     activeId.value = '';
     if (props.id) {
@@ -425,10 +440,14 @@ function load(targetId) {
   setLastJob(activeId.value);
   const requestedId = activeId.value;
   getJobData(requestedId).then((data) => {
-    if (activeId.value === requestedId) dataTables.value = data.tables || {};
+    if (activeId.value === requestedId) {
+      dataTables.value = data.tables || {};
+      updateJobCounts(requestedId, data.tables, data.validation);
+    }
   }).catch(() => {});
   poller = pollResult(activeId.value, (r) => {
     result.value = r;
+    updateJobResult(activeId.value, r);
     if (['optimal', 'feasible'].includes(r.status)) syncLookupFromQuery();
   });
   poller.done.catch(handle);
@@ -438,8 +457,29 @@ async function downloadPdf() {
   error.value = '';
   try {
     await downloadFile(`/api/export/${encodeURIComponent(activeId.value)}.pdf?view=all`, 'timetable-all.pdf');
+    toast.success('ดาวน์โหลดแล้ว');
   } catch (err) {
+    toast.error('ดาวน์โหลดไม่สำเร็จ');
     handle(err);
+  }
+}
+
+async function runNextStep() {
+  const step = primaryStep.value;
+  if (!step) return;
+  if (step.action === 'upload') return router.push({ path: '/upload', query: isMock() ? { mock: '1' } : {} });
+  if (step.action === 'data') return router.push(dataLocation(step.table));
+  if (step.action === 'pdf') return downloadPdf();
+  if (step.action === 'retry') return load(activeId.value);
+  if (step.action === 'solve' && activeId.value) {
+    try {
+      await startSolve(activeId.value);
+      toast.info('เริ่มจัดตารางแล้ว');
+      load(activeId.value);
+    } catch (err) {
+      toast.error(`จัดตารางไม่สำเร็จ: ${err.message}`);
+      handle(err);
+    }
   }
 }
 
@@ -457,11 +497,25 @@ onUnmounted(() => poller?.stop());
   <div class="space-y-6">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-bold leading-[1.35] text-text-primary">หน้าหลัก</h1>
+        <h1 class="text-[22px] font-bold leading-[1.35] text-text-primary">หน้าหลัก</h1>
         <p v-if="result?.college_name" class="text-sm text-text-muted">
           {{ result.college_name }} · ภาคเรียนที่ {{ result.semester }}/{{ result.year }}
         </p>
       </div>
+      <button
+        v-if="primaryStep"
+        type="button"
+        data-testid="next-step-btn"
+        class="btn-primary"
+        @click="runNextStep"
+      >
+        <Upload v-if="primaryStep.action === 'upload'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+        <ClipboardCheck v-else-if="primaryStep.action === 'data'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+        <CalendarCog v-else-if="primaryStep.action === 'solve'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+        <FileDown v-else-if="primaryStep.action === 'pdf'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+        <CalendarDays v-else class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+        <span>{{ primaryStep.label }}</span>
+      </button>
     </header>
 
     <p v-if="error" role="alert" class="rounded-ctrl border border-error-border bg-error-bg p-3 text-sm text-error">{{ error }}</p>
@@ -482,8 +536,8 @@ onUnmounted(() => poller?.stop());
         <RouterLink
           v-if="!activeId"
           :to="{ path: '/upload', query: isMock() ? { mock: '1' } : {} }"
-          class="inline-flex min-h-[44px] items-center rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >นำเข้าไฟล์</RouterLink>
+          class="btn-secondary"
+        ><Upload class="size-[18px]" :stroke-width="2" aria-hidden="true" /><span>นำเข้าไฟล์</span></RouterLink>
       </div>
       <ol class="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="status-steps">
         <li v-for="step in [
@@ -492,10 +546,14 @@ onUnmounted(() => poller?.stop());
           { key: 'solve', label: 'จัดตาราง', state: isSuccess ? 'done' : isCannotSchedule ? 'error' : ['running', 'queued'].includes(result?.status) ? 'active' : 'waiting' },
           { key: 'pdf', label: 'พร้อมพิมพ์ PDF', state: isSuccess ? 'done' : 'waiting' },
         ]" :key="step.key" :data-state="step.state"
-          class="rounded-tile border px-3 py-2.5 text-sm font-semibold"
-          :class="step.state === 'done' ? 'border-success-border bg-success-bg text-success' : step.state === 'error' ? 'border-error-border bg-error-bg text-error' : step.state === 'active' ? 'border-primary-border bg-primary-soft text-primary' : 'border-border bg-bg-page text-text-muted'"
+          class="flex items-center gap-1.5 rounded-tile border px-3 py-2.5 text-sm font-semibold"
+          :class="step.state === 'done' ? 'border-success-border bg-success-bg text-success' : step.state === 'error' ? 'border-error-border bg-error-bg text-error' : step.state === 'active' ? 'border-ink bg-ink-soft text-ink' : 'border-border bg-bg-page text-text-muted'"
         >
-          <span aria-hidden="true">{{ step.state === 'done' ? '✓ ' : step.state === 'error' ? '× ' : step.state === 'active' ? '● ' : '○ ' }}</span>{{ step.label }}
+          <CircleCheck v-if="step.state === 'done'" class="size-4 shrink-0" :stroke-width="2" aria-hidden="true" />
+          <CircleX v-else-if="step.state === 'error'" class="size-4 shrink-0" :stroke-width="2" aria-hidden="true" />
+          <Loader2 v-else-if="step.state === 'active'" class="size-4 shrink-0 animate-spin" :stroke-width="2" aria-hidden="true" />
+          <Info v-else class="size-4 shrink-0 opacity-60" :stroke-width="2" aria-hidden="true" />
+          <span>{{ step.label }}</span>
         </li>
       </ol>
       <StageProgress v-if="result && ['running', 'queued'].includes(result.status)" :status="result.status" :stage="result.stage" :stages="result.stages || []" />
@@ -525,12 +583,12 @@ onUnmounted(() => poller?.stop());
           <option v-for="level in levelOptions" :key="level" :value="level">ปวช.{{ level }}</option>
         </select>
       </label>
-      <button v-if="homeFilterActive" data-testid="clear-home-filters" type="button" class="min-h-[44px] self-start rounded-ctrl border border-border-strong px-3 text-sm font-semibold text-primary sm:self-end" @click="clearHomeFilters">ล้างตัวกรอง</button>
+      <button v-if="homeFilterActive" data-testid="clear-home-filters" type="button" class="btn-secondary self-start sm:self-end" @click="clearHomeFilters"><X class="size-[18px]" :stroke-width="2" aria-hidden="true" /><span>ล้างตัวกรอง</span></button>
     </section>
 
     <section v-if="activeId" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="หัวข้อข้อมูล">
       <RouterLink v-for="card in summaryCards" :key="card.key" :to="card.key === 'total_hours' ? timetableLocation() : dataLocation(card.table)"
-        :data-testid="`card-${card.key}`" class="rounded-card border border-border bg-bg-surface p-4 shadow-card transition hover:border-primary-border hover:bg-primary-soft/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+        :data-testid="`card-${card.key}`" class="card-interactive rounded-card border border-border bg-surface p-4">
         <span class="text-xs font-medium text-text-secondary">{{ card.label }}</span>
         <span class="mt-1 block text-3xl font-bold tabular-nums text-text-primary">{{ card.value }}</span>
         <span class="mt-1 block text-xs text-text-muted">{{ card.key === 'total_hours' ? 'ชั่วโมง/สัปดาห์' : 'ดูและแก้ข้อมูล' }}</span>
@@ -538,16 +596,17 @@ onUnmounted(() => poller?.stop());
     </section>
 
     <section class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="ทางลัด">
-      <RouterLink v-if="activeId" :to="dataLocation('student_groups')" class="rounded-card border border-border bg-bg-surface p-4 shadow-card hover:border-primary-border">
+      <RouterLink v-if="activeId" :to="dataLocation('student_groups')" class="card-interactive rounded-card border border-border bg-surface p-4">
         <span class="block font-semibold text-text-primary">ดู/แก้ข้อมูล</span><span class="text-xs text-text-muted">เปิดข้อมูลของงานนี้</span>
       </RouterLink>
       <div v-else aria-disabled="true" class="rounded-card border border-border bg-bg-page p-4 text-text-muted"><span class="block font-semibold">ดู/แก้ข้อมูล</span><span class="text-xs">นำเข้าไฟล์ก่อน</span></div>
-      <RouterLink v-if="isSuccess" :to="timetableLocation()" class="rounded-card border border-border bg-bg-surface p-4 shadow-card hover:border-primary-border">
+      <RouterLink v-if="isSuccess" :to="timetableLocation()" class="card-interactive rounded-card border border-border bg-surface p-4">
         <span class="block font-semibold text-text-primary">ตารางสอน</span><span class="text-xs text-text-muted">เปิดตารางของงานนี้</span>
       </RouterLink>
       <div v-else data-testid="quick-timetable-disabled" aria-disabled="true" class="rounded-card border border-border bg-bg-page p-4 text-text-muted"><span class="block font-semibold">ตารางสอน</span><span class="text-xs">{{ activeId ? 'จัดตารางให้สำเร็จก่อน' : 'นำเข้าไฟล์ก่อน' }}</span></div>
       <button type="button" :disabled="!activeId || !isSuccess" @click="downloadPdf"
-        class="rounded-card border border-border bg-bg-surface p-4 text-left shadow-card disabled:cursor-not-allowed disabled:bg-bg-page disabled:text-text-muted">
+        class="rounded-card border border-border bg-surface p-4 text-left disabled:cursor-not-allowed disabled:bg-bg-page disabled:text-text-muted"
+        :class="activeId && isSuccess ? 'card-interactive' : ''">
         <span class="block font-semibold">ดาวน์โหลด PDF</span><span class="text-xs">{{ !activeId ? 'นำเข้าไฟล์ก่อน' : isSuccess ? 'พิมพ์ตารางทั้งหมด' : 'จัดตารางให้สำเร็จก่อน' }}</span>
       </button>
     </section>
@@ -588,7 +647,7 @@ onUnmounted(() => poller?.stop());
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div class="grid grid-cols-3 gap-1 rounded-ctrl bg-bg-subtle p-1" role="group" aria-label="ประเภทข้อมูล">
           <button v-for="choice in [{key:'group',label:'กลุ่มเรียน'},{key:'room',label:'ห้อง'},{key:'teacher',label:'ครู'}]" :key="choice.key" type="button" :aria-pressed="lookupView === choice.key" @click="selectLookup(choice.key, lookupKey)"
-            class="min-h-[40px] rounded-ctrl px-3 text-sm" :class="lookupView === choice.key ? 'bg-bg-surface font-semibold text-text-primary shadow-xs' : 'text-text-secondary'">{{ choice.label }}</button>
+            class="min-h-[40px] rounded-ctrl px-3 text-sm transition-colors" :class="lookupView === choice.key ? 'bg-ink font-semibold text-white' : 'text-text-secondary hover:bg-ink-soft hover:text-text'">{{ choice.label }}</button>
         </div>
         <select v-model="lookupKey" aria-label="เลือกรายการดูข้อมูล" class="min-h-[44px] w-full rounded-ctrl border border-border-strong bg-bg-surface px-3 text-sm sm:flex-1">
           <option v-for="item in lookupOptions" :key="item.id" :value="item.id">{{ item.name }}</option>

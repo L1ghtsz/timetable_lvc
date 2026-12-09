@@ -477,7 +477,7 @@ describe('DataView', () => {
     await flushPromises();
 
     expect(w.get('[data-testid="tab-teachers"]').attributes('aria-selected')).toBe('true');
-    expect(w.get('[data-testid="data-row-2"]').classes().join(' ')).toContain('ring-warning');
+    expect(w.get('[data-testid="data-row-2"]').classes().join(' ')).toContain('border-l-ink');
     await w.get('[data-testid="tab-rooms"]').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.query.table).toBe('rooms');
@@ -503,7 +503,7 @@ describe('DataView', () => {
     await router.push('/jobs/job-1/data?table=rooms&row=23');
     await flushPromises();
     expect(w.get('[data-testid="table-pagination"]').text()).toContain('หน้า 2 จาก 2');
-    expect(w.get('[data-testid="data-row-25"]').classes().join(' ')).toContain('ring-warning');
+    expect(w.get('[data-testid="data-row-25"]').classes().join(' ')).toContain('border-l-ink');
     w.unmount();
   });
 

@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue';
+import { Upload, Trash2 } from 'lucide-vue-next';
 
 const props = defineProps({
   modelValue: { type: Object, default: null },
@@ -96,9 +97,7 @@ function clearFile() {
       @dragleave.self="dragging = false"
       @drop.prevent="onDrop"
     >
-      <svg class="mb-3 size-10 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-      </svg>
+      <Upload class="mb-3 size-9 text-ink" :stroke-width="2" aria-hidden="true" />
       <p class="text-base font-bold text-text-primary">ลากไฟล์มาวางที่นี่ หรือ คลิกเพื่อเลือกไฟล์</p>
       <p class="mt-1 text-xs text-text-muted">รองรับ .zip หรือ .xlsx ไม่เกิน {{ maxMb }} MB</p>
     </div>
@@ -119,16 +118,16 @@ function clearFile() {
       <div class="flex flex-wrap gap-2">
         <button
           type="button"
-          class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-3 py-2 text-sm font-semibold text-text-primary hover:bg-bg-subtle disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          class="btn-secondary"
           :disabled="disabled"
           @click="openPicker"
         >เปลี่ยนไฟล์</button>
         <button
           type="button"
-          class="min-h-[44px] rounded-ctrl border border-error-border bg-bg-surface px-3 py-2 text-sm font-semibold text-error hover:bg-error-bg disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          class="btn-danger"
           :disabled="disabled"
           @click="clearFile"
-        >ลบ</button>
+        ><Trash2 class="size-[18px]" :stroke-width="2" aria-hidden="true" /><span>ลบ</span></button>
       </div>
     </div>
 

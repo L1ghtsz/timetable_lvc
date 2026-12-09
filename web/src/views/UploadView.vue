@@ -2,16 +2,23 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import {
+  Upload, Download, CalendarCog, CalendarDays, ClipboardCheck, CircleCheck, Loader2,
+} from 'lucide-vue-next';
+import {
   TERMINAL, LOST_MESSAGE, LAST_JOB_KEY, isMock, isLostJob, setLastJob, forgetLastJob,
   mockUpload, uploadFile, startSolve, pollResult, downloadFile,
 } from '../api.js';
 import { goTo, pageHref } from '../nav.js';
+import { nextStep, deriveJobState } from '../nextStep.js';
+import { jobMeta, updateJobResult, clearJobMeta } from '../jobStore.js';
+import { useToast } from '../toast.js';
 import StageProgress from '../components/StageProgress.vue';
 import IssueList from '../components/IssueList.vue';
 import FileDropZone from '../components/FileDropZone.vue';
 
 const props = defineProps({ lost: { type: Boolean, default: false } });
 const router = useRouter();
+const toast = useToast();
 
 const MAX_MB = 5;
 const SUMMARY = [
@@ -33,6 +40,12 @@ let poller = null;
 
 const canSolve = computed(() => !!jobId.value && validation.value?.ok !== false && !solving.value && !busy.value);
 const warningCount = computed(() => validation.value?.warnings?.length || 0);
+const primaryStep = computed(() => nextStep(deriveJobState({
+  jobId: jobId.value,
+  expired: props.lost && !jobId.value,
+  result: solving.value ? { status: progress.value.status || 'running' } : finished.value,
+  validation: validation.value,
+}), 'upload'));
 
 function applyUpload(res) {
   poller?.stop();
@@ -44,9 +57,15 @@ function applyUpload(res) {
   progress.value = { status: '', stage: '', stages: [] };
   error.value = '';
   setLastJob(res.job_id);
+  jobMeta.jobId = res.job_id;
+  jobMeta.hasErrors = res.validation?.ok === false || (res.validation?.errors?.length || 0) > 0;
+  jobMeta.hasResult = false;
+  jobMeta.counts = null;
+  jobMeta.fetchedJobId = '';
 }
 
 function applyProgress(r) {
+  updateJobResult(jobId.value, r);
   if (r.status === 'not_started') {
     solving.value = false;
     finished.value = null;
@@ -72,13 +91,20 @@ function follow(id, navigateOnFinish) {
   poller.done
     .then((r) => {
       if (jobId.value !== id) return;
-      if (sawActive && ['optimal', 'feasible'].includes(r.status)) goTo(router, `/jobs/${id}/dashboard`);
+      if (sawActive && ['optimal', 'feasible'].includes(r.status)) {
+        toast.success(`จัดตารางเสร็จแล้ว (คาบชน ${r.dashboard?.cards?.clashes ?? 0})`);
+        goTo(router, `/jobs/${id}/dashboard`);
+      } else if (sawActive && (r.status === 'infeasible' || r.status === 'error')) {
+        const reason = r.issues?.[0]?.message || 'ไม่สามารถจัดตารางได้';
+        toast.error(`จัดตารางไม่สำเร็จ: ${reason}`);
+      }
     })
     .catch((err) => {
       if (jobId.value !== id) return;
       solving.value = false;
       if (isLostJob(err)) {
         forgetLastJob();
+        clearJobMeta();
         jobId.value = '';
         progress.value = { status: '', stage: '', stages: [] };
         error.value = LOST_MESSAGE;
@@ -95,9 +121,13 @@ async function upload() {
   busy.value = true;
   error.value = '';
   try {
-    applyUpload(await uploadFile(file.value));
+    const res = await uploadFile(file.value);
+    applyUpload(res);
+    const sheets = res.sheet_count ?? 9;
+    toast.success(`นำเข้าไฟล์แล้ว (${sheets} แผ่นงาน)`);
   } catch (err) {
     error.value = err.message;
+    toast.error(`นำเข้าไม่สำเร็จ: ${err.message}`);
   } finally {
     busy.value = false;
   }
@@ -110,11 +140,13 @@ async function solve() {
   progress.value = { status: 'queued', stage: '', stages: [] };
   try {
     await startSolve(jobId.value);
+    toast.info('เริ่มจัดตารางแล้ว');
   } catch (err) {
     // 409 = already running (e.g. after refresh); keep following it.
     if (err.status !== 409) {
       solving.value = false;
       progress.value = { status: '', stage: '', stages: [] };
+      toast.error(`จัดตารางไม่สำเร็จ: ${err.message}`);
       return (error.value = err.message);
     }
   }
@@ -126,11 +158,21 @@ async function template() {
   error.value = '';
   try {
     await downloadFile('/api/template', 'template.xlsx');
+    toast.success('ดาวน์โหลดแล้ว');
   } catch (err) {
+    toast.error('ดาวน์โหลดไม่สำเร็จ');
     if (!solving.value) error.value = err.message;
   } finally {
     downloadingTemplate.value = false;
   }
+}
+
+function runNextStep() {
+  const step = primaryStep.value;
+  if (!step) return;
+  if (step.action === 'solve') solve();
+  else if (step.action === 'data' && jobId.value) router.push({ path: `/jobs/${jobId.value}/data`, query: { ...(isMock() ? { mock: '1' } : {}), table: step.table } });
+  else if (step.action === 'timetable' && jobId.value) goTo(router, `/jobs/${jobId.value}`);
 }
 
 onMounted(() => {
@@ -147,7 +189,22 @@ onUnmounted(() => poller?.stop());
 
 <template>
   <div class="space-y-6">
-    <h1 class="text-2xl font-bold leading-[1.35] text-text-primary">อัปโหลดข้อมูลและจัดตาราง</h1>
+    <header class="flex flex-wrap items-end justify-between gap-3">
+      <h1 class="text-[22px] font-bold leading-[1.35] text-text-primary">นำเข้าไฟล์ข้อมูล</h1>
+      <button
+        v-if="primaryStep"
+        type="button"
+        data-testid="next-step-btn"
+        class="btn-primary"
+        :disabled="primaryStep.action === 'solve' && !canSolve"
+        @click="runNextStep"
+      >
+        <CalendarCog v-if="primaryStep.action === 'solve'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+        <ClipboardCheck v-else-if="primaryStep.action === 'data'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+        <CalendarDays v-else-if="primaryStep.action === 'timetable'" class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+        <span>{{ primaryStep.label }}</span>
+      </button>
+    </header>
 
     <p v-if="props.lost && !jobId" role="alert" class="rounded-ctrl border border-warning-border bg-warning-bg p-3 text-sm text-warning">{{ LOST_MESSAGE }}</p>
     <p v-if="error" role="alert" class="rounded-ctrl border border-error-border bg-error-bg p-3 text-sm text-error">{{ error }}</p>
@@ -164,19 +221,23 @@ onUnmounted(() => poller?.stop());
         <button
           type="button"
           data-testid="upload-btn"
-          class="min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
+          :class="primaryStep ? 'btn-secondary' : 'btn-primary'"
           :disabled="!file || busy || solving"
           @click="upload"
         >
-          {{ busy ? 'กำลังตรวจข้อมูล…' : 'อัปโหลดและตรวจข้อมูล' }}
+          <Loader2 v-if="busy" class="size-[18px] animate-spin" :stroke-width="2" aria-hidden="true" />
+          <Upload v-else class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+          <span>{{ busy ? 'กำลังตรวจข้อมูล…' : 'อัปโหลดและตรวจข้อมูล' }}</span>
         </button>
         <button
           type="button"
-          class="min-h-[44px] rounded-ctrl border border-border-strong bg-bg-surface px-4 py-2 text-sm font-medium text-text-primary hover:bg-bg-subtle disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
+          class="btn-secondary"
           :disabled="downloadingTemplate"
           @click="template"
         >
-          {{ downloadingTemplate ? 'กำลังสร้างแม่แบบ…' : 'ดาวน์โหลดแม่แบบ .xlsx' }}
+          <Loader2 v-if="downloadingTemplate" class="size-[18px] animate-spin" :stroke-width="2" aria-hidden="true" />
+          <Download v-else class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+          <span>{{ downloadingTemplate ? 'กำลังสร้างแม่แบบ…' : 'ดาวน์โหลดแม่แบบ .xlsx' }}</span>
         </button>
       </div>
       <p class="text-xs text-text-muted">หากส่งออก CSV จาก Excel ให้เลือก CSV UTF-8 เพื่อไม่ให้ภาษาไทยเพี้ยน</p>
@@ -194,10 +255,11 @@ onUnmounted(() => poller?.stop());
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-base font-bold text-text-primary">2. ผลการตรวจข้อมูล</h2>
         <span
-          class="inline-flex items-center rounded-pill border px-2.5 py-0.5 text-xs font-semibold"
+          class="inline-flex items-center gap-1 rounded-pill border px-2.5 py-0.5 text-xs font-semibold"
           :class="validation.ok !== false ? 'border-success-border bg-success-bg text-success' : 'border-error-border bg-error-bg text-error'"
         >
-          {{ validation.ok !== false ? '✓ พร้อมจัดตาราง' : `ต้องแก้ ${(validation.errors || []).length} ข้อ` }}
+          <CircleCheck v-if="validation.ok !== false" class="size-3.5" :stroke-width="2" aria-hidden="true" />
+          <span>{{ validation.ok !== false ? 'พร้อมจัดตาราง' : `ต้องแก้ ${(validation.errors || []).length} ข้อ` }}</span>
         </span>
       </div>
       <p
@@ -237,11 +299,13 @@ onUnmounted(() => poller?.stop());
       <button
         type="button"
         data-testid="solve-btn"
-        class="min-h-[44px] rounded-ctrl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[38px]"
+        class="btn-secondary"
         :disabled="!canSolve"
         @click="solve"
       >
-        {{ solving ? 'กำลังจัดตาราง…' : 'จัดตาราง' }}
+        <Loader2 v-if="solving" class="size-[18px] animate-spin" :stroke-width="2" aria-hidden="true" />
+        <CalendarCog v-else class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+        <span>{{ solving ? 'กำลังจัดตาราง…' : 'จัดตาราง' }}</span>
       </button>
       <StageProgress v-if="solving || progress.status" :status="progress.status" :stage="progress.stage" :stages="progress.stages" />
       <div v-if="finished && !solving && finished.status !== 'optimal' && finished.status !== 'feasible'" class="space-y-2">
