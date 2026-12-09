@@ -1,0 +1,54 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_cli_validate_and_solve(tmp_path):
+    job = tmp_path / "job"
+    validate = subprocess.run([sys.executable, "-m", "engine.cli", "validate", "--upload",
+                               "data/vocational_dataset_csv.zip", "--job", str(job)], cwd=ROOT,
+                              capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert validate.returncode == 0
+    assert json.loads((job / "validation.json").read_text(encoding="utf-8"))["ok"]
+    assert (job / "dataset.json").exists()
+    solve = subprocess.run([sys.executable, "-m", "engine.cli", "solve", "--job", str(job),
+                            "--time-limit", "60", "--workers", "1", "--seed", "1"], cwd=ROOT,
+                           capture_output=True, text=True, encoding="utf-8", timeout=90)
+    assert solve.returncode == 0
+    assert json.loads((job / "progress.json").read_text(encoding="utf-8"))["status"] in ("optimal", "feasible")
+    assert (job / "result.json").exists()
+
+
+def test_cli_bad_file_exit0_with_errors(tmp_path):
+    bad = tmp_path / "bad.txt"
+    bad.write_text("bad", encoding="utf-8")
+    result = subprocess.run([sys.executable, "-m", "engine.cli", "validate", "--upload", str(bad),
+                             "--job", str(tmp_path / "bad-job")], cwd=ROOT, capture_output=True,
+                            text=True, encoding="utf-8", timeout=30)
+    assert result.returncode == 0
+    validation = json.loads((tmp_path / "bad-job" / "validation.json").read_text(encoding="utf-8"))
+    assert not validation["ok"] and validation["errors"]
+
+
+def test_cli_crash_message_thai(tmp_path):
+    result = subprocess.run([sys.executable, "-m", "engine.cli", "solve", "--job", str(tmp_path / "missing")],
+                            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert any(0x0E00 <= ord(char) <= 0x0E7F for char in result.stderr)
+
+
+def test_cli_reports_error_type_without_file_contents(tmp_path):
+    job = tmp_path / "bad-job"
+    job.mkdir()
+    (job / "dataset.json").write_text("PRIVATE-CONTENT", encoding="utf-8")
+    result = subprocess.run([sys.executable, "-m", "engine.cli", "solve", "--job", str(job)],
+                            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert result.returncode == 1
+    assert "JSONDecodeError" in result.stderr
+    assert "PRIVATE-CONTENT" not in result.stderr
+    assert "Traceback" not in result.stderr
+

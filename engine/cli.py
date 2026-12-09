@@ -1,0 +1,111 @@
+"""CLI entry point consumed by the Express job runner."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+
+from engine.timetable.loader import load_upload
+from engine.timetable.model import Dataset
+from engine.timetable.validate import build_dataset
+
+
+def _write(path: Path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _validation(tables, issues):
+    dataset, found, summary = build_dataset(tables)
+    issues = issues + found
+    errors = [issue.__dict__ for issue in issues if issue.level == "error"]
+    warnings = [issue.__dict__ for issue in issues if issue.level == "warning"]
+    return dataset, {"ok": not errors, "errors": errors, "warnings": warnings, "summary": summary}
+
+
+def _parser():
+    parser = argparse.ArgumentParser(prog="python -m engine.cli", description="เครื่องมือจัดตารางสอน")
+    commands = parser.add_subparsers(dest="command", required=True)
+    validate = commands.add_parser("validate", help="ตรวจไฟล์ข้อมูล")
+    validate.add_argument("--upload", required=True)
+    validate.add_argument("--job", required=True)
+    solve = commands.add_parser("solve", help="สร้างตารางสอน")
+    solve.add_argument("--job", required=True)
+    solve.add_argument("--time-limit", type=float, default=60)
+    solve.add_argument("--workers", type=int, default=0)
+    solve.add_argument("--seed", type=int, default=1)
+    pdf = commands.add_parser("pdf", help="ส่งออกตารางเป็น PDF")
+    pdf.add_argument("--job", required=True)
+    pdf.add_argument("--view", choices=("group", "teacher", "room", "all"), required=True)
+    pdf.add_argument("--id")
+    pdf.add_argument("--out", required=True)
+    template = commands.add_parser("template", help="สร้างไฟล์แม่แบบ")
+    template.add_argument("--out", required=True)
+    return parser
+
+
+def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        args = _parser().parse_args(argv)
+        if args.command == "validate":
+            job = Path(args.job)
+            job.mkdir(parents=True, exist_ok=True)
+            tables, load_issues = load_upload(args.upload)
+            dataset, validation = _validation(tables, load_issues)
+            _write(job / "validation.json", validation)
+            if validation["ok"] and dataset is not None:
+                (job / "dataset.json").write_text(dataset.to_json(), encoding="utf-8")
+            else:
+                (job / "dataset.json").unlink(missing_ok=True)
+            print("ตรวจข้อมูลเสร็จแล้ว" if validation["ok"] else "พบปัญหาในไฟล์ กรุณาตรวจรายการแจ้งเตือน")
+            return 0
+        if args.command == "solve":
+            from engine.timetable.pipeline import run_pipeline
+            job = Path(args.job)
+            dataset_path = job / "dataset.json"
+            if not dataset_path.is_file():
+                print("ไม่พบข้อมูลสำหรับจัดตาราง กรุณาตรวจโฟลเดอร์งาน", file=sys.stderr)
+                return 1
+            job.mkdir(parents=True, exist_ok=True)
+            dataset = Dataset.from_json(dataset_path.read_text(encoding="utf-8"))
+            progress = {"status": "running", "stages": []}
+            _write(job / "progress.json", progress)
+
+            def on_progress(stage):
+                progress["stages"].append(stage)
+                progress["stage"] = stage["stage"]
+                _write(job / "progress.json", progress)
+
+            workers = args.workers or os.cpu_count() or 1
+            result = run_pipeline(dataset, args.time_limit, workers, args.seed, on_progress)
+            _write(job / "result.json", result)
+            progress.update(status=result["status"], stage="done", issues=result["issues"])
+            _write(job / "progress.json", progress)
+            print("จัดตารางเสร็จแล้ว" if result["status"] in ("optimal", "feasible") else "จัดตารางไม่สำเร็จ กรุณาตรวจข้อความแจ้งเตือน")
+            return 0
+        if args.command == "pdf":
+            from engine.timetable.pdf import render_pdf
+            result_path = Path(args.job) / "result.json"
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+            pages = render_pdf(result, args.view, args.id, args.out)
+            print(f"สร้าง PDF แล้ว {pages} หน้า")
+            return 0
+        if args.command == "template":
+            from engine.timetable.template import write_template
+            write_template(args.out)
+            print("สร้างไฟล์แม่แบบแล้ว")
+            return 0
+    except SystemExit as error:
+        return int(error.code or 0)
+    except Exception as error:
+        print(f"ทำรายการไม่สำเร็จ ({type(error).__name__}) กรุณาตรวจสอบไฟล์และข้อมูลที่ระบุ", file=sys.stderr)
+        return 1
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
